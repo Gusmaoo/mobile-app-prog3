@@ -29,6 +29,11 @@ import AlunosScreen from './src/screens/AlunosScreen';
 import LancamentosScreen from './src/screens/LancamentosScreen';
 import HorariosScreen from './src/screens/HorariosScreen';
 import AgendamentosScreen from './src/screens/AgendamentosScreen';
+import AbonoScreen from './src/screens/AbonoScreen';
+import CadastroCoordenadorScreen from './src/screens/CadastroCoordenadorScreen';
+import CoordenadorDashboardScreen from './src/screens/CoordenadorDashboardScreen';
+import AulasCoordenacaoScreen from './src/screens/AulasCoordenacaoScreen';
+import AbonosCoordenacaoScreen from './src/screens/AbonosCoordenacaoScreen';
 
 import { COLORS } from './src/styles/theme';
 
@@ -36,6 +41,7 @@ const alunoMenu = [
   ['dashboard', 'Visão geral'],
   ['notas', 'Notas'],
   ['frequencia', 'Frequência'],
+  ['abono', 'Abono de faltas'],
   ['estudos', 'Plano de estudos'],
   ['agendamento', 'Aulas extras']
 ];
@@ -47,6 +53,31 @@ const professorMenu = [
   ['horarios', 'Disponibilidades'],
   ['agendamentos', 'Aulas extras']
 ];
+
+const coordenadorMenu = [
+  ['dashboard', 'Visão geral'],
+  ['aulas', 'Aulas'],
+  ['alunos', 'Notas e presenças'],
+  ['abonos', 'Abonos']
+];
+
+const MENUS = {
+  aluno: alunoMenu,
+  professor: professorMenu,
+  coordenador: coordenadorMenu
+};
+
+const OVERLINE = {
+  aluno: 'PORTAL ACADÊMICO',
+  professor: 'ÁREA DOCENTE',
+  coordenador: 'COORDENAÇÃO'
+};
+
+const CADASTROS = {
+  aluno: CadastroAlunoScreen,
+  professor: CadastroProfessorScreen,
+  coordenador: CadastroCoordenadorScreen
+};
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -78,27 +109,16 @@ export default function App() {
   }
 
   if (!user) {
-    if (registration === 'aluno') {
-      return (
-        <CadastroAlunoScreen
-          onBack={() => setRegistration(null)}
-        />
-      );
-    }
+    const Cadastro = CADASTROS[registration];
 
-    if (registration === 'professor') {
-      return (
-        <CadastroProfessorScreen
-          onBack={() => setRegistration(null)}
-        />
-      );
+    if (Cadastro) {
+      return <Cadastro onBack={() => setRegistration(null)} />;
     }
 
     return (
       <LoginScreen
         onLogin={setUser}
-        onRegisterAluno={() => setRegistration('aluno')}
-        onRegisterProfessor={() => setRegistration('professor')}
+        onRegister={setRegistration}
       />
     );
   }
@@ -114,9 +134,7 @@ export default function App() {
 function Portal({ user, setUser }) {
   const [page, setPage] = useState('dashboard');
 
-  const menu = user.tipo === 'professor'
-    ? professorMenu
-    : alunoMenu;
+  const menu = MENUS[user.tipo] || alunoMenu;
 
   async function logout() {
     try {
@@ -135,7 +153,15 @@ function Portal({ user, setUser }) {
       if (page === 'frequencia') return <FrequenciaScreen />;
       if (page === 'estudos') return <EstudosScreen />;
       if (page === 'agendamento') return <AgendamentoScreen />;
+      if (page === 'abono') return <AbonoScreen />;
       return <AlunoDashboardScreen user={user} />;
+    }
+
+    if (user.tipo === 'coordenador') {
+      if (page === 'aulas') return <AulasCoordenacaoScreen />;
+      if (page === 'alunos') return <AlunosScreen titulo="Notas e presenças" />;
+      if (page === 'abonos') return <AbonosCoordenacaoScreen />;
+      return <CoordenadorDashboardScreen user={user} onNavigate={setPage} />;
     }
 
     if (page === 'alunos') return <AlunosScreen />;
@@ -155,9 +181,7 @@ function Portal({ user, setUser }) {
       <View style={styles.header}>
         <View>
           <Text style={styles.overline}>
-            {user.tipo === 'professor'
-              ? 'ÁREA DOCENTE'
-              : 'PORTAL ACADÊMICO'}
+            {OVERLINE[user.tipo] || OVERLINE.aluno}
           </Text>
 
           <Text style={styles.headerTitle}>

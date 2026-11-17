@@ -10,7 +10,8 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+// Limite maior por causa da foto do comprovante de abono (enviada em base64).
+app.use(express.json({ limit: '8mb' }));
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -38,9 +39,27 @@ function percentual(total, faltas) {
   return Math.max(0, Math.round(((total - faltas) / total) * 100));
 }
 
-function withPercentual(rows) {
-  return rows.map(r => ({ ...r, percentual: percentual(r.total_aulas, r.faltas) }));
+// Frequência por disciplina, descontando as faltas com abono APROVADO pela coordenação.
+//   faltas    -> faltas lançadas pelo professor
+//   abonadas  -> faltas abonadas (nunca maior que as lançadas)
+//   percentual-> presença considerando o abono
+function frequenciasDoAluno(alunoId) {
+  return db.prepare(`
+    SELECT f.id, f.disciplina, f.total_aulas, f.faltas,
+           COALESCE((
+             SELECT SUM(a.quantidade) FROM abonos a
+             WHERE a.aluno_id = f.aluno_id AND a.disciplina = f.disciplina AND a.status = 'aprovado'
+           ), 0) AS abonadas
+    FROM frequencias f
+    WHERE f.aluno_id = ?
+    ORDER BY f.disciplina
+  `).all(alunoId).map(r => {
+    const abonadas = Math.min(r.abonadas, r.faltas);
+    return { ...r, abonadas, percentual: percentual(r.total_aulas, r.faltas - abonadas) };
+  });
 }
+
+const ROTULO_TIPO = { aluno: 'alunos', professor: 'professores', coordenador: 'a coordenação' };
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -63,10 +82,24 @@ function auth(req, _res, next) {
   next();
 }
 
-const only = tipo => (req, _res, next) => {
-  if (req.user.tipo !== tipo) fail(403, `Acesso permitido apenas para ${tipo}.`);
+const only = (...tipos) => (req, _res, next) => {
+  if (!tipos.includes(req.user.tipo)) {
+    fail(403, `Acesso permitido apenas para ${tipos.map(t => ROTULO_TIPO[t]).join(' e ')}.`);
+  }
   next();
 };
+
+const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function dataValida(valor) {
+  return DATA_RE.test(valor) && !Number.isNaN(Date.parse(valor));
+}
+
+function hojeLocal() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 // ---------------------------------------------------------------------------
 // Auth
@@ -139,7 +172,7 @@ function cadastrar(tipo, body) {
     matricula,
     tipo === 'aluno' ? text(body.curso) || null : null,
     tipo === 'aluno' ? text(body.turma) || null : null,
-    tipo === 'professor' ? text(body.telefone) || null : null,
+    tipo !== 'aluno' ? text(body.telefone) || null : null,
     disciplina
   );
 
@@ -154,8 +187,12 @@ app.post('/api/auth/cadastro-professor', (req, res) => {
   res.status(201).json({ usuario: cadastrar('professor', req.body) });
 });
 
+app.post('/api/auth/cadastro-coordenador', (req, res) => {
+  res.status(201).json({ usuario: cadastrar('coordenador', req.body) });
+});
+
 // ---------------------------------------------------------------------------
-// Dashboard (aluno e professor)
+// Dashboard (aluno, professor e coordenação)
 // ---------------------------------------------------------------------------
 
 app.get('/api/dashboard', auth, (req, res) => {
@@ -163,10 +200,13 @@ app.get('/api/dashboard', auth, (req, res) => {
 
   if (u.tipo === 'aluno') {
     const { media } = db.prepare('SELECT AVG(nota) AS media FROM notas WHERE aluno_id = ?').get(u.id);
-    const freq = db.prepare(`
-      SELECT COALESCE(SUM(total_aulas), 0) AS total, COALESCE(SUM(faltas), 0) AS faltas
-      FROM frequencias WHERE aluno_id = ?
-    `).get(u.id);
+    const freq = frequenciasDoAluno(u.id).reduce(
+      (acc, f) => ({
+        total: acc.total + f.total_aulas,
+        faltas: acc.faltas + (f.faltas - f.abonadas)
+      }),
+      { total: 0, faltas: 0 }
+    );
     const { agendamentos } = db.prepare(`
       SELECT COUNT(*) AS agendamentos FROM agendamentos WHERE aluno_id = ? AND status = 'agendado'
     `).get(u.id);
@@ -176,6 +216,16 @@ app.get('/api/dashboard', auth, (req, res) => {
       frequencia: percentual(freq.total, freq.faltas),
       faltas: freq.faltas,
       agendamentos
+    });
+  }
+
+  if (u.tipo === 'coordenador') {
+    const conta = sql => db.prepare(sql).get().total;
+    return res.json({
+      alunos: conta("SELECT COUNT(*) AS total FROM usuarios WHERE tipo = 'aluno'"),
+      professores: conta("SELECT COUNT(*) AS total FROM usuarios WHERE tipo = 'professor'"),
+      aulas: conta("SELECT COUNT(*) AS total FROM agendamentos WHERE status = 'agendado'"),
+      abonosPendentes: conta("SELECT COUNT(*) AS total FROM abonos WHERE status = 'pendente'")
     });
   }
 
@@ -201,9 +251,7 @@ app.get('/api/notas', auth, only('aluno'), (req, res) => {
 });
 
 app.get('/api/faltas', auth, only('aluno'), (req, res) => {
-  res.json(withPercentual(db.prepare(`
-    SELECT id, disciplina, total_aulas, faltas FROM frequencias WHERE aluno_id = ? ORDER BY disciplina
-  `).all(req.user.id)));
+  res.json(frequenciasDoAluno(req.user.id));
 });
 
 app.get('/api/agendamento/disponibilidades', auth, only('aluno'), (_req, res) => {
@@ -265,17 +313,108 @@ app.delete('/api/agendamento/:id', auth, only('aluno'), (req, res) => {
   res.json({ ok: true });
 });
 
+// --- Abono de faltas (aluno) ------------------------------------------------
+
+const ABONO_CAMPOS = `
+  a.id, a.disciplina, a.data_falta, COALESCE(a.data_falta_fim, a.data_falta) AS data_falta_fim,
+  a.quantidade, a.motivo, a.status, a.resposta,
+  a.criado_em, a.avaliado_em, (a.foto IS NOT NULL) AS tem_foto
+`;
+
+const FOTO_TIPOS = ['image/jpeg', 'image/png', 'image/webp'];
+const FOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+// Aceita "data:image/jpeg;base64,AAAA..." ou só o base64 + foto_tipo.
+function lerFoto(body) {
+  const bruto = typeof body.foto_base64 === 'string' ? body.foto_base64.trim() : '';
+  if (!bruto) return { foto: null, tipo: null };
+
+  const dataUri = bruto.match(/^data:([\w/+.-]+);base64,(.*)$/s);
+  const tipo = (dataUri ? dataUri[1] : text(body.foto_tipo) || 'image/jpeg').toLowerCase();
+  const base64 = dataUri ? dataUri[2] : bruto;
+
+  if (!FOTO_TIPOS.includes(tipo)) fail(400, 'Envie a foto em JPG, PNG ou WEBP.');
+
+  const foto = Buffer.from(base64, 'base64');
+  if (!foto.length) fail(400, 'Não foi possível ler a foto enviada.');
+  if (foto.length > FOTO_MAX_BYTES) fail(413, 'A foto é muito grande (máximo 5 MB).');
+
+  return { foto, tipo };
+}
+
+// Faltas que ainda podem ser abonadas numa disciplina (lançadas - aprovadas - pendentes).
+function faltasDisponiveisParaAbono(alunoId, disciplina) {
+  const freq = db.prepare(
+    'SELECT faltas FROM frequencias WHERE aluno_id = ? AND disciplina = ?'
+  ).get(alunoId, disciplina);
+  if (!freq) return null;
+
+  const { usadas } = db.prepare(`
+    SELECT COALESCE(SUM(quantidade), 0) AS usadas FROM abonos
+    WHERE aluno_id = ? AND disciplina = ? AND status IN ('pendente', 'aprovado')
+  `).get(alunoId, disciplina);
+
+  return Math.max(0, freq.faltas - usadas);
+}
+
+app.get('/api/abonos', auth, only('aluno'), (req, res) => {
+  res.json(db.prepare(`
+    SELECT ${ABONO_CAMPOS} FROM abonos a WHERE a.aluno_id = ? ORDER BY a.criado_em DESC, a.id DESC
+  `).all(req.user.id));
+});
+
+app.post('/api/abonos', auth, only('aluno'), (req, res) => {
+  const disciplina = text(req.body.disciplina);
+  const dataFalta = text(req.body.data_falta);
+  // Período: data_falta = primeiro dia, data_falta_fim = último dia (opcional).
+  const dataFim = text(req.body.data_falta_fim) || dataFalta;
+  const quantidade = Number(req.body.quantidade ?? 1);
+  const motivo = text(req.body.motivo);
+
+  if (!disciplina) fail(400, 'Escolha a disciplina.');
+  if (!dataValida(dataFalta)) fail(400, 'Informe a data da falta.');
+  if (!dataValida(dataFim)) fail(400, 'Informe o último dia da falta.');
+  if (dataFim < dataFalta) fail(400, 'O último dia não pode ser antes do primeiro.');
+  if (dataFim > hojeLocal()) fail(400, 'A data da falta não pode ser no futuro.');
+
+  const dias = Math.round((Date.parse(dataFim) - Date.parse(dataFalta)) / 86400000) + 1;
+  if (dias > 60) fail(400, 'O período máximo de um pedido é de 60 dias.');
+  if (!Number.isInteger(quantidade) || quantidade < 1) fail(400, 'Informe quantas faltas deseja abonar.');
+  if (!motivo) fail(400, 'Descreva o motivo da falta.');
+
+  const disponiveis = faltasDisponiveisParaAbono(req.user.id, disciplina);
+  if (disponiveis === null) fail(400, 'Não há frequência lançada nesta disciplina.');
+  if (quantidade > disponiveis) {
+    fail(400, disponiveis === 0
+      ? 'Todas as faltas desta disciplina já foram abonadas ou estão em análise.'
+      : `Você pode solicitar no máximo ${disponiveis} falta(s) nesta disciplina.`);
+  }
+
+  const { foto, tipo } = lerFoto(req.body);
+
+  const info = db.prepare(`
+    INSERT INTO abonos (aluno_id, disciplina, data_falta, data_falta_fim, quantidade, motivo, foto, foto_tipo)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    req.user.id, disciplina, dataFalta,
+    dataFim === dataFalta ? null : dataFim,
+    quantidade, motivo, foto, tipo
+  );
+
+  res.status(201).json({ id: Number(info.lastInsertRowid) });
+});
+
 // ---------------------------------------------------------------------------
-// Professor
+// Alunos (consulta por professores e coordenação)
 // ---------------------------------------------------------------------------
 
-app.get('/api/professor/alunos', auth, only('professor'), (_req, res) => {
+app.get('/api/alunos', auth, only('professor', 'coordenador'), (_req, res) => {
   res.json(db.prepare(`
     SELECT id, nome, matricula, email, curso, turma FROM usuarios WHERE tipo = 'aluno' ORDER BY nome
   `).all());
 });
 
-app.get('/api/professor/alunos/:id/resumo', auth, only('professor'), (req, res) => {
+app.get('/api/alunos/:id/resumo', auth, only('professor', 'coordenador'), (req, res) => {
   const id = Number(req.params.id);
   const aluno = db.prepare(`
     SELECT id, nome, matricula, email, curso, turma FROM usuarios WHERE id = ? AND tipo = 'aluno'
@@ -285,12 +424,13 @@ app.get('/api/professor/alunos/:id/resumo', auth, only('professor'), (req, res) 
   const notas = db.prepare(`
     SELECT id, disciplina, etapa, nota FROM notas WHERE aluno_id = ? ORDER BY disciplina, etapa
   `).all(id);
-  const faltas = withPercentual(db.prepare(`
-    SELECT id, disciplina, total_aulas, faltas FROM frequencias WHERE aluno_id = ? ORDER BY disciplina
-  `).all(id));
 
-  res.json({ aluno, notas, faltas });
+  res.json({ aluno, notas, faltas: frequenciasDoAluno(id) });
 });
+
+// ---------------------------------------------------------------------------
+// Professor
+// ---------------------------------------------------------------------------
 
 function alunoExiste(id) {
   const aluno = db.prepare("SELECT id FROM usuarios WHERE id = ? AND tipo = 'aluno'").get(id);
@@ -362,9 +502,8 @@ app.post('/api/professor/disponibilidades', auth, only('professor'), (req, res) 
   const fim = text(req.body.hora_fim);
   const local = text(req.body.local) || 'Sala de Atendimento';
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data))) {
-    fail(400, 'Informe a data no formato AAAA-MM-DD.');
-  }
+  if (!dataValida(data)) fail(400, 'Escolha a data do atendimento.');
+  if (data < hojeLocal()) fail(400, 'A data do atendimento não pode estar no passado.');
   if (!/^\d{2}:\d{2}$/.test(inicio) || !/^\d{2}:\d{2}$/.test(fim)) {
     fail(400, 'Informe os horários no formato HH:MM.');
   }
@@ -391,6 +530,95 @@ app.get('/api/professor/agendamentos', auth, only('professor'), (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Coordenação
+// ---------------------------------------------------------------------------
+
+// Todas as aulas/atendimentos de todos os professores, com a reserva ativa (se houver).
+app.get('/api/coordenacao/aulas', auth, only('coordenador'), (_req, res) => {
+  const rows = db.prepare(`
+    SELECT d.id, d.data, d.hora_inicio, d.hora_fim, d.local,
+           p.nome AS professor, p.disciplina,
+           a.assunto, u.nome AS aluno, u.matricula
+    FROM disponibilidades d
+    JOIN usuarios p ON p.id = d.professor_id
+    LEFT JOIN agendamentos a ON a.disponibilidade_id = d.id AND a.status = 'agendado'
+    LEFT JOIN usuarios u ON u.id = a.aluno_id
+    ORDER BY d.data DESC, d.hora_inicio DESC
+  `).all();
+
+  res.json(rows.map(r => ({ ...r, situacao: r.aluno ? 'Reservada' : 'Disponível' })));
+});
+
+app.get('/api/coordenacao/abonos', auth, only('coordenador'), (req, res) => {
+  const status = text(req.query.status);
+  const filtro = ['pendente', 'aprovado', 'recusado'].includes(status) ? status : null;
+
+  res.json(db.prepare(`
+    SELECT ${ABONO_CAMPOS}, u.nome AS aluno, u.matricula, u.turma
+    FROM abonos a
+    JOIN usuarios u ON u.id = a.aluno_id
+    WHERE (? IS NULL OR a.status = ?)
+    ORDER BY (a.status = 'pendente') DESC, a.criado_em DESC, a.id DESC
+  `).all(filtro, filtro));
+});
+
+// Detalhe com a foto do comprovante em data URI (pronta para o <Image> do app).
+app.get('/api/coordenacao/abonos/:id', auth, only('coordenador'), (req, res) => {
+  const abono = db.prepare(`
+    SELECT ${ABONO_CAMPOS}, a.aluno_id, a.foto, a.foto_tipo, u.nome AS aluno, u.matricula, u.turma
+    FROM abonos a
+    JOIN usuarios u ON u.id = a.aluno_id
+    WHERE a.id = ?
+  `).get(Number(req.params.id));
+
+  if (!abono) fail(404, 'Solicitação não encontrada.');
+
+  const { foto, foto_tipo, ...resto } = abono;
+  const freq = frequenciasDoAluno(abono.aluno_id).find(f => f.disciplina === abono.disciplina) || null;
+
+  res.json({
+    ...resto,
+    frequencia: freq,
+    foto: foto ? `data:${foto_tipo || 'image/jpeg'};base64,${Buffer.from(foto).toString('base64')}` : null
+  });
+});
+
+app.post('/api/coordenacao/abonos/:id/avaliar', auth, only('coordenador'), (req, res) => {
+  const id = Number(req.params.id);
+  const status = text(req.body.status);
+  const resposta = text(req.body.resposta) || null;
+
+  if (!['aprovado', 'recusado'].includes(status)) fail(400, 'Escolha aprovar ou recusar.');
+  if (status === 'recusado' && !resposta) fail(400, 'Informe o motivo da recusa para o aluno.');
+
+  const abono = db.prepare('SELECT * FROM abonos WHERE id = ?').get(id);
+  if (!abono) fail(404, 'Solicitação não encontrada.');
+  if (abono.status !== 'pendente') fail(409, 'Esta solicitação já foi avaliada.');
+
+  if (status === 'aprovado') {
+    const freq = db.prepare(
+      'SELECT faltas FROM frequencias WHERE aluno_id = ? AND disciplina = ?'
+    ).get(abono.aluno_id, abono.disciplina);
+    const { aprovadas } = db.prepare(`
+      SELECT COALESCE(SUM(quantidade), 0) AS aprovadas FROM abonos
+      WHERE aluno_id = ? AND disciplina = ? AND status = 'aprovado'
+    `).get(abono.aluno_id, abono.disciplina);
+
+    if (!freq || aprovadas + abono.quantidade > freq.faltas) {
+      fail(409, 'O abono ultrapassa as faltas lançadas para o aluno nesta disciplina.');
+    }
+  }
+
+  db.prepare(`
+    UPDATE abonos
+    SET status = ?, resposta = ?, coordenador_id = ?, avaliado_em = datetime('now')
+    WHERE id = ?
+  `).run(status, resposta, req.user.id, id);
+
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
 // Erros
 // ---------------------------------------------------------------------------
 
@@ -402,6 +630,9 @@ app.use((err, _req, res, _next) => {
   }
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ erro: 'JSON inválido.' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ erro: 'Arquivo muito grande. Envie uma foto menor.' });
   }
   console.error(err);
   res.status(500).json({ erro: 'Erro interno do servidor.' });

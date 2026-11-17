@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,10 +18,15 @@ import {
 } from '../components/UI';
 import { COLORS } from '../styles/theme';
 
+const PERFIS = {
+  aluno: { aba: 'Aluno', titulo: 'aluno', demo: 'aluno@escola.com' },
+  professor: { aba: 'Professor', titulo: 'professor', demo: 'professor@escola.com' },
+  coordenador: { aba: 'Coordenação', titulo: 'coordenador', demo: 'coordenador@escola.com' }
+};
+
 export default function LoginScreen({
   onLogin,
-  onRegisterAluno,
-  onRegisterProfessor
+  onRegister
 }) {
   const [tipo, setTipo] = useState('aluno');
   const [email, setEmail] = useState('');
@@ -57,12 +63,10 @@ export default function LoginScreen({
     }
   }
 
+  const perfil = PERFIS[tipo];
+
   function preencherDemo() {
-    setEmail(
-      tipo === 'aluno'
-        ? 'aluno@escola.com'
-        : 'professor@escola.com'
-    );
+    setEmail(perfil.demo);
     setSenha('123456');
   }
 
@@ -81,23 +85,24 @@ export default function LoginScreen({
 
         <Card>
           <View style={styles.tabs}>
-            <Button
-              secondary={tipo !== 'aluno'}
-              onPress={() => setTipo('aluno')}
-            >
-              Aluno
-            </Button>
-
-            <Button
-              secondary={tipo !== 'professor'}
-              onPress={() => setTipo('professor')}
-            >
-              Professor
-            </Button>
+            {Object.entries(PERFIS).map(([key, p]) => (
+              <Pressable
+                key={key}
+                onPress={() => {
+                  setTipo(key);
+                  setErro('');
+                }}
+                style={[styles.tab, tipo === key && styles.tabActive]}
+              >
+                <Text style={[styles.tabText, tipo === key && styles.tabTextActive]}>
+                  {p.aba}
+                </Text>
+              </Pressable>
+            ))}
           </View>
 
           <Text style={styles.title}>
-            Acesso do {tipo === 'aluno' ? 'aluno' : 'professor'}
+            Acesso do {perfil.titulo}
           </Text>
 
           <ErrorMessage message={erro} />
@@ -106,11 +111,7 @@ export default function LoginScreen({
             label="E-mail"
             value={email}
             onChangeText={setEmail}
-            placeholder={
-              tipo === 'aluno'
-                ? 'aluno@escola.com'
-                : 'professor@escola.com'
-            }
+            placeholder={perfil.demo}
             keyboardType="email-address"
           />
 
@@ -135,13 +136,9 @@ export default function LoginScreen({
 
           <Button
             secondary
-            onPress={
-              tipo === 'aluno'
-                ? onRegisterAluno
-                : onRegisterProfessor
-            }
+            onPress={() => onRegister(tipo)}
           >
-            Cadastrar novo {tipo}
+            Cadastrar novo {perfil.titulo}
           </Button>
         </Card>
       </ScrollView>
@@ -193,8 +190,31 @@ const styles = StyleSheet.create({
 
   tabs: {
     flexDirection: 'row',
-    gap: 8,
+    backgroundColor: COLORS.background,
+    borderRadius: 10,
+    padding: 4,
     marginBottom: 15
+  },
+
+  tab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center'
+  },
+
+  tabActive: {
+    backgroundColor: COLORS.primary
+  },
+
+  tabText: {
+    color: COLORS.muted,
+    fontWeight: '800',
+    fontSize: 13
+  },
+
+  tabTextActive: {
+    color: '#fff'
   },
 
   title: {

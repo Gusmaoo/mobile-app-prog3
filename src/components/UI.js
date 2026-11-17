@@ -52,7 +52,9 @@ export function Field({
   onChangeText,
   placeholder,
   secureTextEntry = false,
-  keyboardType = 'default'
+  keyboardType = 'default',
+  multiline = false,
+  maxLength
 }) {
   return (
     <View style={styles.field}>
@@ -65,7 +67,10 @@ export function Field({
         placeholderTextColor="#9aa4b2"
         secureTextEntry={secureTextEntry}
         keyboardType={keyboardType}
-        style={styles.input}
+        multiline={multiline}
+        maxLength={maxLength}
+        textAlignVertical={multiline ? 'top' : 'center'}
+        style={[styles.input, multiline && styles.inputMultiline]}
       />
     </View>
   );
@@ -169,6 +174,10 @@ const styles = {
     paddingVertical: 11,
     color: COLORS.text,
     backgroundColor: '#fff'
+  },
+
+  inputMultiline: {
+    minHeight: 90
   },
 
   loading: {

@@ -16,18 +16,12 @@ fs.mkdirSync(path.dirname(SESSIONS_FILE), { recursive: true });
 
 const db = new DatabaseSync(DB_FILE);
 
-// journal_mode = DELETE grava cada alteração direto no portal.db
-// (sem arquivo -wal pendente), então o arquivo commitado está sempre completo.
-db.exec(`
-  PRAGMA journal_mode = DELETE;
-  PRAGMA foreign_keys = ON;
+const TIPOS_USUARIO = ['aluno', 'professor', 'coordenador'];
 
-  -- sessões foram movidas para sessoes.db (fora do Git)
-  DROP TABLE IF EXISTS sessoes;
-
-  CREATE TABLE IF NOT EXISTS usuarios (
+const usuariosTableSql = name => `
+  CREATE TABLE IF NOT EXISTS ${name} (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    tipo        TEXT NOT NULL CHECK (tipo IN ('aluno', 'professor')),
+    tipo        TEXT NOT NULL CHECK (tipo IN (${TIPOS_USUARIO.map(t => `'${t}'`).join(', ')})),
     nome        TEXT NOT NULL,
     email       TEXT NOT NULL UNIQUE COLLATE NOCASE,
     senha_hash  TEXT NOT NULL,
@@ -38,6 +32,53 @@ db.exec(`
     disciplina  TEXT,
     criado_em   TEXT NOT NULL DEFAULT (datetime('now'))
   );
+`;
+
+// Bancos criados antes do perfil "coordenador" têm uma restrição CHECK que só
+// aceita aluno/professor. O SQLite não altera CHECK, então a tabela é recriada
+// mantendo todos os dados (procedimento recomendado na documentação do SQLite).
+function migrarTiposDeUsuario() {
+  const atual = db.prepare(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'usuarios'"
+  ).get();
+
+  if (!atual || atual.sql.includes("'coordenador'")) return;
+
+  db.exec('PRAGMA foreign_keys = OFF;');
+  try {
+    db.exec('BEGIN;');
+    db.exec(usuariosTableSql('usuarios_novo'));
+    db.exec(`
+      INSERT INTO usuarios_novo (id, tipo, nome, email, senha_hash, matricula, curso, turma, telefone, disciplina, criado_em)
+      SELECT id, tipo, nome, email, senha_hash, matricula, curso, turma, telefone, disciplina, criado_em FROM usuarios;
+      DROP TABLE usuarios;
+      ALTER TABLE usuarios_novo RENAME TO usuarios;
+    `);
+    db.exec('COMMIT;');
+    console.log('[db] Tabela usuarios atualizada para aceitar coordenadores.');
+  } catch (error) {
+    db.exec('ROLLBACK;');
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
+// journal_mode = DELETE grava cada alteração direto no portal.db
+// (sem arquivo -wal pendente), então o arquivo commitado está sempre completo.
+db.exec(`
+  PRAGMA journal_mode = DELETE;
+  PRAGMA foreign_keys = ON;
+
+  -- sessões foram movidas para sessoes.db (fora do Git)
+  DROP TABLE IF EXISTS sessoes;
+`);
+
+migrarTiposDeUsuario();
+
+db.exec(usuariosTableSql('usuarios'));
+
+db.exec(`
 
   CREATE TABLE IF NOT EXISTS notas (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +122,38 @@ db.exec(`
                         CHECK (status IN ('agendado', 'cancelado', 'concluido')),
     criado_em           TEXT NOT NULL DEFAULT (datetime('now'))
   );
+
+  -- Pedidos de abono de falta enviados pelo aluno e avaliados pela coordenação.
+  -- A foto do comprovante fica no próprio banco (BLOB), já redimensionada pelo app.
+  CREATE TABLE IF NOT EXISTS abonos (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    aluno_id        INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    disciplina      TEXT NOT NULL,
+    data_falta      TEXT NOT NULL,          -- primeiro dia da falta
+    data_falta_fim  TEXT,                   -- último dia (NULL = um dia só)
+    quantidade      INTEGER NOT NULL DEFAULT 1 CHECK (quantidade >= 1),
+    motivo          TEXT NOT NULL,
+    foto            BLOB,
+    foto_tipo       TEXT,
+    status          TEXT NOT NULL DEFAULT 'pendente'
+                    CHECK (status IN ('pendente', 'aprovado', 'recusado')),
+    resposta        TEXT,
+    coordenador_id  INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    criado_em       TEXT NOT NULL DEFAULT (datetime('now')),
+    avaliado_em     TEXT
+  );
 `);
+
+// Bancos criados antes do abono por período não têm a coluna data_falta_fim.
+function adicionarColunaSeFaltar(tabela, coluna, definicao) {
+  const existe = db.prepare(`PRAGMA table_info(${tabela})`).all().some(c => c.name === coluna);
+  if (!existe) {
+    db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${definicao}`);
+    console.log(`[db] Coluna ${tabela}.${coluna} adicionada.`);
+  }
+}
+
+adicionarColunaSeFaltar('abonos', 'data_falta_fim', 'TEXT');
 
 function isoDate(daysFromToday) {
   const d = new Date();
@@ -154,7 +226,23 @@ function seed() {
   console.log('[db] Banco criado com dados de demonstração.');
 }
 
+// Garante a conta de demonstração da coordenação (também em bancos já existentes),
+// usada pelo botão "Preencher acesso de demonstração".
+function seedCoordenador() {
+  const existe = db.prepare("SELECT 1 FROM usuarios WHERE tipo = 'coordenador' LIMIT 1").get();
+  const emailUsado = db.prepare("SELECT 1 FROM usuarios WHERE email = 'coordenador@escola.com'").get();
+  if (existe || emailUsado) return;
+
+  db.prepare(`
+    INSERT INTO usuarios (tipo, nome, email, senha_hash, matricula, telefone)
+    VALUES ('coordenador', 'Roberta Nunes Prado', 'coordenador@escola.com', ?, 'C001', '(11) 90000-0003')
+  `).run(hashPassword('123456'));
+
+  console.log('[db] Conta de demonstração da coordenação criada.');
+}
+
 seed();
+seedCoordenador();
 
 const sessionsDb = new DatabaseSync(SESSIONS_FILE);
 

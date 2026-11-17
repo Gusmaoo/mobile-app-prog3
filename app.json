@@ -1,5 +1,12 @@
 {
   "plugins": [
-    "expo-status-bar"
+    "expo-status-bar",
+    [
+      "expo-image-picker",
+      {
+        "photosPermission": "O Portal Escolar precisa acessar suas fotos para você anexar o atestado ou comprovante no pedido de abono de falta.",
+        "cameraPermission": "O Portal Escolar precisa da câmera para você fotografar o atestado ou comprovante no pedido de abono de falta."
+      }
+    ]
   ]
 }

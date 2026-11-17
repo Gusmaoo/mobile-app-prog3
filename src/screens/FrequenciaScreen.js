@@ -14,16 +14,19 @@ import {
 import { COLORS } from '../styles/theme';
 
 export default function FrequenciaScreen() {
-  const [faltas, setFaltas] = useState([]);
+  const [faltas, setFaltas] = useState(null);
   const [erro, setErro] = useState('');
 
   useEffect(() => {
     api('/faltas')
       .then(setFaltas)
-      .catch(error => setErro(error.message));
+      .catch(error => {
+        setFaltas([]);
+        setErro(error.message);
+      });
   }, []);
 
-  if (!faltas.length && !erro) {
+  if (faltas === null) {
     return <Loading />;
   }
 
@@ -31,52 +34,63 @@ export default function FrequenciaScreen() {
     <View>
       <PageTitle
         title="Frequência escolar"
-        subtitle="Consulte faltas e percentual de presença."
+        subtitle="Consulte faltas e percentual de presença. Faltas abonadas pela coordenação não contam."
       />
 
       <ErrorMessage message={erro} />
 
-      {faltas.length === 0 ? (
+      {!erro && faltas.length === 0 ? (
         <Card>
-          <Text>Nenhuma frequência lançada.</Text>
+          <Text style={styles.empty}>Nenhuma frequência lançada.</Text>
         </Card>
-      ) : (
-        faltas.map(item => {
-          const alerta = Number(item.percentual) < 75;
+      ) : null}
 
-          return (
-            <Card key={item.id}>
-              <Text style={styles.disciplina}>
-                {item.disciplina}
+      {faltas.map(item => {
+        const alerta = Number(item.percentual) < 75;
+
+        return (
+          <Card key={item.id}>
+            <Text style={styles.disciplina}>
+              {item.disciplina}
+            </Text>
+
+            <Text style={styles.info}>
+              Aulas: {item.total_aulas} · Faltas: {item.faltas}
+            </Text>
+
+            {item.abonadas ? (
+              <Text style={styles.abonadas}>
+                {item.abonadas} falta(s) abonada(s) pela coordenação
+              </Text>
+            ) : null}
+
+            <View style={styles.line}>
+              <Text style={styles.percentual}>
+                {item.percentual}%
               </Text>
 
-              <Text style={styles.info}>
-                Aulas: {item.total_aulas} · Faltas: {item.faltas}
+              <Text
+                style={[
+                  styles.status,
+                  alerta ? styles.alerta : styles.regular
+                ]}
+              >
+                {alerta ? 'Atenção' : 'Regular'}
               </Text>
-
-              <View style={styles.line}>
-                <Text style={styles.percentual}>
-                  {item.percentual}%
-                </Text>
-
-                <Text
-                  style={[
-                    styles.status,
-                    alerta ? styles.alerta : styles.regular
-                  ]}
-                >
-                  {alerta ? 'Atenção' : 'Regular'}
-                </Text>
-              </View>
-            </Card>
-          );
-        })
-      )}
+            </View>
+          </Card>
+        );
+      })}
     </View>
   );
 }
 
 const styles = {
+  empty: {
+    color: COLORS.muted,
+    textAlign: 'center'
+  },
+
   disciplina: {
     color: COLORS.text,
     fontWeight: '800',
@@ -86,6 +100,12 @@ const styles = {
   info: {
     color: COLORS.muted,
     marginTop: 6
+  },
+
+  abonadas: {
+    color: COLORS.success,
+    marginTop: 4,
+    fontWeight: '700'
   },
 
   line: {
@@ -104,7 +124,8 @@ const styles = {
   status: {
     padding: 6,
     borderRadius: 15,
-    fontWeight: '800'
+    fontWeight: '800',
+    overflow: 'hidden'
   },
 
   alerta: {

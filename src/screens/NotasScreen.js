@@ -1,10 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Text,
-  View
-} from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
 
 import { api } from '../api';
+import { agruparPorDisciplina, BoletimDisciplina } from '../components/Boletim';
 import {
   Card,
   ErrorMessage,
@@ -14,16 +12,21 @@ import {
 import { COLORS } from '../styles/theme';
 
 export default function NotasScreen() {
-  const [notas, setNotas] = useState([]);
+  const [notas, setNotas] = useState(null);
   const [erro, setErro] = useState('');
 
   useEffect(() => {
     api('/notas')
       .then(setNotas)
-      .catch(error => setErro(error.message));
+      .catch(error => {
+        setNotas([]);
+        setErro(error.message);
+      });
   }, []);
 
-  if (!notas.length && !erro) {
+  const disciplinas = useMemo(() => agruparPorDisciplina(notas || []), [notas]);
+
+  if (notas === null) {
     return <Loading />;
   }
 
@@ -31,58 +34,29 @@ export default function NotasScreen() {
     <View>
       <PageTitle
         title="Boletim acadêmico"
-        subtitle="Notas lançadas pelos professores."
+        subtitle="Notas de cada bimestre lançadas pelos professores."
       />
 
       <ErrorMessage message={erro} />
 
-      {notas.length === 0 ? (
+      {!erro && disciplinas.length === 0 ? (
         <Card>
-          <Text>Nenhuma nota lançada.</Text>
+          <Text style={styles.empty}>Nenhuma nota lançada ainda.</Text>
         </Card>
-      ) : (
-        notas.map(nota => (
-          <Card key={nota.id}>
-            <View style={styles.line}>
-              <View>
-                <Text style={styles.disciplina}>
-                  {nota.disciplina}
-                </Text>
-                <Text style={styles.etapa}>{nota.etapa}</Text>
-              </View>
+      ) : null}
 
-              <Text style={styles.nota}>
-                {Number(nota.nota).toFixed(1)}
-              </Text>
-            </View>
-          </Card>
-        ))
-      )}
+      {disciplinas.map(grupo => (
+        <Card key={grupo.disciplina}>
+          <BoletimDisciplina grupo={grupo} />
+        </Card>
+      ))}
     </View>
   );
 }
 
 const styles = {
-  line: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center'
-  },
-
-  disciplina: {
-    color: COLORS.text,
-    fontWeight: '800'
-  },
-
-  etapa: {
+  empty: {
     color: COLORS.muted,
-    marginTop: 4,
-    fontSize: 12
-  },
-
-  nota: {
-    color: COLORS.primary,
-    fontSize: 20,
-    fontWeight: '900'
+    textAlign: 'center'
   }
 };

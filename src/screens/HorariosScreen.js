@@ -7,6 +7,11 @@ import {
 
 import { api } from '../api';
 import {
+  DatePickerModal,
+  PickerField,
+  TimePickerModal
+} from '../components/Pickers';
+import {
   Button,
   Card,
   Field,
@@ -14,18 +19,29 @@ import {
   PageTitle
 } from '../components/UI';
 import { COLORS } from '../styles/theme';
+import { formatDateBR, formatDateLong, todayISO } from '../utils/format';
+
+// "14:30" + 60 min -> "15:30" (limitado a 23:55)
+function somarMinutos(hora, minutos) {
+  const [h, m] = hora.split(':').map(Number);
+  const total = Math.min(h * 60 + m + minutos, 23 * 60 + 55);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 
 export default function HorariosScreen() {
-  const [horarios, setHorarios] = useState([]);
+  const [horarios, setHorarios] = useState(null);
   const [data, setData] = useState('');
   const [inicio, setInicio] = useState('');
   const [fim, setFim] = useState('');
   const [local, setLocal] = useState('Sala de Atendimento');
+  const [popup, setPopup] = useState(null); // 'data' | 'inicio' | 'fim'
+  const [salvando, setSalvando] = useState(false);
 
   async function carregar() {
     try {
       setHorarios(await api('/professor/meus-horarios'));
     } catch (error) {
+      setHorarios([]);
       Alert.alert('Erro', error.message);
     }
   }
@@ -34,8 +50,21 @@ export default function HorariosScreen() {
     carregar();
   }, []);
 
+  function escolherInicio(hora) {
+    setInicio(hora);
+    // Sugere 1 hora de duração quando o término está vazio ou ficou antes do início.
+    if (!fim || fim <= hora) setFim(somarMinutos(hora, 60));
+  }
+
   async function salvar() {
+    if (!data || !inicio || !fim) {
+      Alert.alert('Atenção', 'Escolha a data e os horários de início e término.');
+      return;
+    }
+
     try {
+      setSalvando(true);
+
       await api('/professor/disponibilidades', {
         method: 'POST',
         body: JSON.stringify({
@@ -54,75 +83,48 @@ export default function HorariosScreen() {
       carregar();
     } catch (error) {
       Alert.alert('Erro', error.message);
+    } finally {
+      setSalvando(false);
     }
-  }
-
-  if (!horarios.length) {
-    return (
-      <View>
-        <PageTitle title="Horários de atendimento" />
-
-        <Card>
-          <Field
-            label="Data"
-            value={data}
-            onChangeText={setData}
-            placeholder="AAAA-MM-DD"
-          />
-
-          <Field
-            label="Hora de início"
-            value={inicio}
-            onChangeText={setInicio}
-            placeholder="14:00"
-          />
-
-          <Field
-            label="Hora de término"
-            value={fim}
-            onChangeText={setFim}
-            placeholder="15:00"
-          />
-
-          <Field
-            label="Local"
-            value={local}
-            onChangeText={setLocal}
-          />
-
-          <Button onPress={salvar}>
-            Disponibilizar horário
-          </Button>
-        </Card>
-      </View>
-    );
   }
 
   return (
     <View>
-      <PageTitle title="Horários de atendimento" />
+      <PageTitle
+        title="Horários de atendimento"
+        subtitle="Disponibilize horários para aulas extras."
+      />
 
       <Card>
-        <Field
+        <PickerField
           label="Data"
-          value={data}
-          onChangeText={setData}
-          placeholder="AAAA-MM-DD"
+          icon="📅"
+          value={data ? formatDateLong(data) : ''}
+          placeholder="Toque para abrir o calendário"
+          onPress={() => setPopup('data')}
         />
 
-        <Field
-          label="Hora de início"
-          value={inicio}
-          onChangeText={setInicio}
-          placeholder="14:00"
-        />
+        <View style={styles.row}>
+          <View style={styles.col}>
+            <PickerField
+              label="Início"
+              icon="🕒"
+              value={inicio}
+              placeholder="--:--"
+              onPress={() => setPopup('inicio')}
+            />
+          </View>
 
-        <Field
-          label="Hora de término"
-          value={fim}
-          onChangeText={setFim}
-          placeholder="15:00"
-        />
+          <View style={styles.col}>
+            <PickerField
+              label="Término"
+              icon="🕒"
+              value={fim}
+              placeholder="--:--"
+              onPress={() => setPopup('fim')}
+            />
+          </View>
+        </View>
 
         <Field
           label="Local"
@@ -130,15 +132,23 @@ export default function HorariosScreen() {
           onChangeText={setLocal}
         />
 
-        <Button onPress={salvar}>
-          Disponibilizar horário
+        <Button onPress={salvando ? undefined : salvar}>
+          {salvando ? 'Salvando...' : 'Disponibilizar horário'}
         </Button>
       </Card>
 
-      {horarios.map(horario => (
+      {horarios === null ? <Loading /> : null}
+
+      {horarios && horarios.length === 0 ? (
+        <Card>
+          <Text style={styles.empty}>Nenhum horário disponibilizado ainda.</Text>
+        </Card>
+      ) : null}
+
+      {(horarios || []).map(horario => (
         <Card key={horario.id}>
           <Text style={styles.date}>
-            {horario.data.split('-').reverse().join('/')}
+            {formatDateBR(horario.data)}
           </Text>
 
           <Text style={styles.info}>
@@ -152,11 +162,46 @@ export default function HorariosScreen() {
           </Text>
         </Card>
       ))}
+
+      <DatePickerModal
+        visible={popup === 'data'}
+        title="Data do atendimento"
+        value={data}
+        minDate={todayISO()}
+        onSelect={setData}
+        onClose={() => setPopup(null)}
+      />
+
+      <TimePickerModal
+        visible={popup === 'inicio'}
+        title="Horário de início"
+        value={inicio}
+        onSelect={escolherInicio}
+        onClose={() => setPopup(null)}
+      />
+
+      <TimePickerModal
+        visible={popup === 'fim'}
+        title="Horário de término"
+        value={fim}
+        minTime={inicio || undefined}
+        onSelect={setFim}
+        onClose={() => setPopup(null)}
+      />
     </View>
   );
 }
 
 const styles = {
+  row: {
+    flexDirection: 'row',
+    gap: 10
+  },
+
+  col: {
+    flex: 1
+  },
+
   date: {
     color: COLORS.text,
     fontWeight: '800'
@@ -171,5 +216,10 @@ const styles = {
     color: COLORS.primary,
     fontWeight: '800',
     marginTop: 8
+  },
+
+  empty: {
+    color: COLORS.muted,
+    textAlign: 'center'
   }
 };
