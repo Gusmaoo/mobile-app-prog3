@@ -179,7 +179,28 @@ export default function AbonosCoordenacaoScreen() {
                 />
               ) : null}
               <Linha rotulo="Enviado em" valor={formatDateBR(String(detalhe.criado_em).slice(0, 10))} />
+              <Linha
+                rotulo="Chamadas no período"
+                valor={(detalhe.frequencia?.historico || [])
+                  .filter(h => h.quantidade > 0 && h.data >= detalhe.data_falta && h.data <= detalhe.data_falta_fim)
+                  .map(h => [
+                    `${formatDateBR(h.data)}: ${h.quantidade} falta(s)`,
+                    h.observacao_geral,
+                    h.observacao
+                  ].filter(Boolean).join(' · '))
+                  .join('\n') || 'Nenhuma falta registrada nessas datas.'}
+              />
             </View>
+
+            <Text style={styles.sectionTitle}>Chamadas nos dias pedidos</Text>
+            {detalhe.chamadas.length ? detalhe.chamadas.map(c => (
+              <Text key={c.data} style={styles.info}>
+                {formatDateBR(c.data)}{c.observacao_geral ? ` (${c.observacao_geral})` : ''}: {c.quantidade} falta(s)
+                {c.observacao ? ` · ${c.observacao}` : ''}
+              </Text>
+            )) : (
+              <Text style={styles.info}>Nenhuma chamada registrada para este aluno nesse período.</Text>
+            )}
 
             <Text style={styles.sectionTitle}>Motivo</Text>
             <Text style={styles.motivo}>{detalhe.motivo}</Text>

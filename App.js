@@ -36,6 +36,7 @@ import CoordenadorDashboardScreen from './src/screens/CoordenadorDashboardScreen
 import AulasCoordenacaoScreen from './src/screens/AulasCoordenacaoScreen';
 import AbonosCoordenacaoScreen from './src/screens/AbonosCoordenacaoScreen';
 
+import ChamadasScreen from './src/screens/ChamadasScreen';
 import ChamadaScreen from './src/screens/ChamadaScreen';
 import ContaScreen from './src/screens/ContaScreen';
 import NotificacoesScreen from './src/screens/NotificacoesScreen';
@@ -56,6 +57,7 @@ const professorMenu = [
   ['dashboard', 'Visão geral'],
   ['alunos', 'Alunos'],
   ['chamada', 'Chamada'],
+  ['historico', 'Chamadas feitas'],
   ['lancamentos', 'Notas'],
   ['horarios', 'Disponibilidades'],
   ['agendamentos', 'Aulas extras']
@@ -65,6 +67,7 @@ const coordenadorMenu = [
   ['dashboard', 'Visão geral'],
   ['aulas', 'Aulas'],
   ['alunos', 'Notas e presenças'],
+  ['historico', 'Chamadas feitas'],
   ['abonos', 'Abonos']
 ];
 
@@ -211,6 +214,7 @@ function Portal({ user, setUser }) {
 
   function renderPage() {
     if (page === 'notificacoes') return <NotificacoesScreen itens={avisos} />;
+    if (page === 'historico') return <ChamadasScreen />;
     if (page === 'conta') return <ContaScreen user={user} onUpdate={setUser} />;
 
     if (user.tipo === 'aluno') {

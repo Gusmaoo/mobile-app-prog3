@@ -67,7 +67,7 @@ export default function FrequenciaScreen() {
 
             {item.historico.map(h => (
               <Text key={h.data} style={styles.info}>
-                {formatDateBR(h.data)}: {h.quantidade} falta(s){h.observacao ? ` · ${h.observacao}` : ''}
+                {formatDateBR(h.data)}{h.observacao_geral ? ` (${h.observacao_geral})` : ''}: {h.quantidade} falta(s){h.observacao ? ` · ${h.observacao}` : ''}
               </Text>
             ))}
 

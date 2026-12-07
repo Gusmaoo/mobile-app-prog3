@@ -55,9 +55,13 @@ function frequenciasDoAluno(alunoId) {
     ORDER BY f.disciplina
   `).all(alunoId).map(r => {
     const abonadas = Math.min(r.abonadas, r.faltas);
+    const { turma } = db.prepare('SELECT turma FROM usuarios WHERE id = ?').get(alunoId);
     const historico = db.prepare(`
-      SELECT data, quantidade, observacao FROM chamadas WHERE aluno_id = ? AND disciplina = ? ORDER BY data DESC
-    `).all(alunoId, r.disciplina);
+      SELECT c.data, c.quantidade, c.observacao, g.observacao AS observacao_geral
+      FROM chamadas c
+      LEFT JOIN chamada_observacoes g ON g.disciplina = c.disciplina AND g.data = c.data AND g.turma = ?
+      WHERE c.aluno_id = ? AND c.disciplina = ? ORDER BY c.data DESC
+    `).all(nomeTurma(turma), alunoId, r.disciplina);
     return { ...r, abonadas, historico, percentual: percentual(r.total_aulas, r.faltas - abonadas) };
   });
 }
@@ -571,6 +575,40 @@ app.post('/api/professor/notas', auth, only('professor'), (req, res) => {
 // "3º b", "3 B" e "3B" são a mesma turma.
 const nomeTurma = turma => String(turma || '').toUpperCase().replace(/[\sº°ª.-]/g, '') || 'SEM TURMA';
 
+// Professor vê as próprias chamadas; a coordenação vê todas.
+app.get('/api/chamadas', auth, only('professor', 'coordenador'), (req, res) => {
+  const dono = req.user.tipo === 'professor' ? req.user.id : null;
+  const chamadas = db.prepare(`
+    SELECT g.disciplina, g.turma, g.data, g.observacao, p.nome AS professor
+    FROM chamada_observacoes g
+    LEFT JOIN usuarios p ON p.id = g.professor_id
+    WHERE (? IS NULL OR g.professor_id = ?)
+    ORDER BY g.data DESC, g.turma, g.disciplina
+  `).all(dono, dono);
+
+  const faltas = db.prepare(`
+    SELECT c.aluno_id, c.quantidade, c.observacao, u.nome AS aluno, u.turma
+    FROM chamadas c JOIN usuarios u ON u.id = c.aluno_id
+    WHERE c.disciplina = ? AND c.data = ? AND c.quantidade > 0
+    ORDER BY u.nome
+  `);
+
+  res.json(chamadas.map(c => ({
+    ...c,
+    faltas: faltas.all(c.disciplina, c.data).filter(f => nomeTurma(f.turma) === c.turma)
+  })));
+});
+
+// Chamadas salvas antes de existir o histórico ganham a sua linha.
+for (const c of db.prepare(`
+  SELECT c.disciplina, c.data, c.professor_id, u.turma FROM chamadas c JOIN usuarios u ON u.id = c.aluno_id
+`).all()) {
+  db.prepare(`
+    INSERT INTO chamada_observacoes (disciplina, turma, data, observacao, professor_id) VALUES (?, ?, ?, '', ?)
+    ON CONFLICT (disciplina, turma, data) DO UPDATE SET professor_id = COALESCE(professor_id, excluded.professor_id)
+  `).run(c.disciplina, nomeTurma(c.turma), c.data, c.professor_id);
+}
+
 app.get('/api/professor/chamada', auth, only('professor'), (req, res) => {
   const data = text(req.query.data);
   if (!dataValida(data)) fail(400, 'Escolha a data da chamada.');
@@ -581,7 +619,12 @@ app.get('/api/professor/chamada', auth, only('professor'), (req, res) => {
     LEFT JOIN chamadas c ON c.aluno_id = u.id AND c.disciplina = ? AND c.data = ?
     WHERE u.tipo = 'aluno'
     ORDER BY u.nome
-  `).all(req.user.disciplina, data).map(a => ({ ...a, turma: nomeTurma(a.turma) })));
+  `).all(req.user.disciplina, data).map(a => {
+    const turma = nomeTurma(a.turma);
+    const geral = db.prepare('SELECT observacao FROM chamada_observacoes WHERE disciplina = ? AND turma = ? AND data = ?')
+      .get(req.user.disciplina, turma, data);
+    return { ...a, turma, observacao_geral: geral?.observacao || '' };
+  }));
 });
 
 // Salvar de novo a mesma data corrige a chamada: só a diferença entra no acumulado.
@@ -594,8 +637,18 @@ app.post('/api/professor/chamada', auth, only('professor'), (req, res) => {
   if (!dataValida(data) || data > hojeLocal()) fail(400, 'Escolha uma data válida (não futura).');
   if (!Array.isArray(registros) || !registros.length) fail(400, 'Nenhum aluno na chamada.');
 
+  const turma = nomeTurma(req.body.turma);
+  const geral = text(req.body.observacao_geral).slice(0, 300);
+
   db.exec('BEGIN');
   try {
+    // Gravada mesmo sem faltas, para a chamada aparecer no histórico.
+    db.prepare(`
+      INSERT INTO chamada_observacoes (disciplina, turma, data, observacao, professor_id) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (disciplina, turma, data)
+      DO UPDATE SET observacao = excluded.observacao, professor_id = excluded.professor_id
+    `).run(disciplina, turma, data, geral, professorId);
+
     for (const r of registros) {
       const alunoId = Number(r.aluno_id);
       const quantidade = Number(r.quantidade);
@@ -742,6 +795,13 @@ app.get('/api/coordenacao/abonos/:id', auth, only('coordenador'), (req, res) => 
 
   res.json({
     ...resto,
+    // O que o professor registrou nos dias pedidos.
+    chamadas: db.prepare(`
+      SELECT c.data, c.quantidade, c.observacao, g.observacao AS observacao_geral
+      FROM chamadas c
+      LEFT JOIN chamada_observacoes g ON g.disciplina = c.disciplina AND g.data = c.data AND g.turma = ?
+      WHERE c.aluno_id = ? AND c.disciplina = ? AND c.data BETWEEN ? AND ? ORDER BY c.data
+    `).all(nomeTurma(abono.turma), abono.aluno_id, abono.disciplina, abono.data_falta, abono.data_falta_fim),
     frequencia: freq,
     foto: foto ? `data:${foto_tipo || 'image/jpeg'};base64,${Buffer.from(foto).toString('base64')}` : null
   });

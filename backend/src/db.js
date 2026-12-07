@@ -154,6 +154,15 @@ db.exec(`
     PRIMARY KEY (aluno_id, disciplina, data)
   );
 
+  -- Uma linha por chamada feita (turma + dia), com a observação geral (ex.: "Dia de prova").
+  CREATE TABLE IF NOT EXISTS chamada_observacoes (
+    disciplina  TEXT NOT NULL,
+    turma       TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    observacao  TEXT NOT NULL,
+    PRIMARY KEY (disciplina, turma, data)
+  );
+
   CREATE TABLE IF NOT EXISTS notificacoes (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
@@ -266,6 +275,7 @@ seedCoordenador();
 
 adicionarColunaSeFaltar('usuarios', 'total_aulas', 'INTEGER');
 adicionarColunaSeFaltar('usuarios', 'foto', 'TEXT');
+adicionarColunaSeFaltar('chamada_observacoes', 'professor_id', 'INTEGER');
 
 // Professores já cadastrados herdam o total que vinham lançando.
 db.exec(`

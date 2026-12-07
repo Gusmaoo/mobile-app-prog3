@@ -38,6 +38,8 @@ export default function ChamadaScreen({ user }) {
         method: 'POST',
         body: JSON.stringify({
           data,
+          turma,
+          observacao_geral: daTurma[0].observacao_geral,
           registros: daTurma.map(a => ({ aluno_id: a.id, quantidade: a.quantidade, observacao: a.observacao }))
         })
       });
@@ -68,6 +70,20 @@ export default function ChamadaScreen({ user }) {
               </Pressable>
             ))}
           </View>
+
+          {daTurma.length ? (
+            <TextInput
+              value={daTurma[0].observacao_geral}
+              onChangeText={observacao_geral =>
+                setAlunos(lista => lista.map(a => (a.turma === turma ? { ...a, observacao_geral } : a)))
+              }
+              placeholder="Observação geral da aula (ex.: Dia de prova)"
+              placeholderTextColor="#9aa4b2"
+              accessibilityLabel="Observação geral da aula"
+              maxLength={300}
+              style={[styles.input, { marginTop: 0, marginBottom: 14, backgroundColor: '#fff' }]}
+            />
+          ) : null}
 
           {daTurma.map(a => (
             <Card key={a.id}>

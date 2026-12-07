@@ -18,7 +18,7 @@ import {
   PageTitle
 } from '../components/UI';
 import { COLORS } from '../styles/theme';
-import { normalize } from '../utils/format';
+import { formatDateBR, normalize } from '../utils/format';
 
 export function FrequenciaLinha({ item }) {
   const alerta = Number(item.percentual) < 75;
@@ -30,6 +30,12 @@ export function FrequenciaLinha({ item }) {
           Aulas: {item.total_aulas} · Faltas: {item.faltas}
           {item.abonadas ? ` · Abonadas: ${item.abonadas}` : ''}
         </Text>
+        {item.historico.map(h => (
+          <Text key={h.data} style={styles.freqInfo}>
+            {formatDateBR(h.data)}{h.observacao_geral ? ` (${h.observacao_geral})` : ''}: {h.quantidade} falta(s)
+            {h.observacao ? ` · ${h.observacao}` : ''}
+          </Text>
+        ))}
       </View>
       <Text style={[styles.value, alerta && { color: COLORS.danger }]}>
         {item.percentual}%
