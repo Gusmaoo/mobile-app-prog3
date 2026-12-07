@@ -8,3 +8,5 @@ backend/data/sessoes.db
 backend/data/*.db-wal
 backend/data/*.db-shm
 backend/data/*.db-journal
+
+.omc/
