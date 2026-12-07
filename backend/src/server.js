@@ -55,11 +55,26 @@ function frequenciasDoAluno(alunoId) {
     ORDER BY f.disciplina
   `).all(alunoId).map(r => {
     const abonadas = Math.min(r.abonadas, r.faltas);
-    return { ...r, abonadas, percentual: percentual(r.total_aulas, r.faltas - abonadas) };
+    const historico = db.prepare(`
+      SELECT data, quantidade, observacao FROM chamadas WHERE aluno_id = ? AND disciplina = ? ORDER BY data DESC
+    `).all(alunoId, r.disciplina);
+    return { ...r, abonadas, historico, percentual: percentual(r.total_aulas, r.faltas - abonadas) };
   });
 }
 
 const ROTULO_TIPO = { aluno: 'alunos', professor: 'professores', coordenador: 'a coordenação' };
+
+function notificar(usuarioId, titulo, mensagem) {
+  db.prepare('INSERT INTO notificacoes (usuario_id, titulo, mensagem) VALUES (?, ?, ?)')
+    .run(usuarioId, titulo, mensagem);
+}
+
+function notificarTodos(tipo, titulo, mensagem) {
+  db.prepare('INSERT INTO notificacoes (usuario_id, titulo, mensagem) SELECT id, ?, ? FROM usuarios WHERE tipo = ?')
+    .run(titulo, mensagem, tipo);
+}
+
+const dataBR = iso => iso.split('-').reverse().join('/');
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -140,6 +155,12 @@ app.post('/api/auth/logout', auth, (req, res) => {
   res.json({ ok: true });
 });
 
+function lerTotalAulas(valor) {
+  const total = Number(valor);
+  if (!Number.isInteger(total) || total < 1 || total > 2000) fail(400, 'Informe a quantidade de aulas totais no ano.');
+  return total;
+}
+
 function cadastrar(tipo, body) {
   const nome = text(body.nome);
   const matricula = text(body.matricula);
@@ -155,6 +176,7 @@ function cadastrar(tipo, body) {
 
   const disciplina = tipo === 'professor' ? text(body.disciplina) : null;
   if (tipo === 'professor' && !disciplina) fail(400, 'Informe a disciplina.');
+  const totalAulas = tipo === 'professor' ? lerTotalAulas(body.total_aulas) : null;
 
   const existe = db.prepare('SELECT email, matricula FROM usuarios WHERE email = ? OR matricula = ?').get(email, matricula);
   if (existe) {
@@ -162,8 +184,8 @@ function cadastrar(tipo, body) {
   }
 
   const info = db.prepare(`
-    INSERT INTO usuarios (tipo, nome, email, senha_hash, matricula, curso, turma, telefone, disciplina)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO usuarios (tipo, nome, email, senha_hash, matricula, curso, turma, telefone, disciplina, total_aulas)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     tipo,
     nome,
@@ -173,8 +195,12 @@ function cadastrar(tipo, body) {
     tipo === 'aluno' ? text(body.curso) || null : null,
     tipo === 'aluno' ? text(body.turma) || null : null,
     tipo !== 'aluno' ? text(body.telefone) || null : null,
-    disciplina
+    disciplina,
+    totalAulas
   );
+
+  notificarTodos('coordenador', 'Nova conta criada', `${nome} (${tipo}) se cadastrou no portal.`);
+  notificar(info.lastInsertRowid, 'Conta criada', `Boas-vindas ao Portal Escolar, ${nome}!`);
 
   return publicUser(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(info.lastInsertRowid));
 }
@@ -189,6 +215,74 @@ app.post('/api/auth/cadastro-professor', (req, res) => {
 
 app.post('/api/auth/cadastro-coordenador', (req, res) => {
   res.status(201).json({ usuario: cadastrar('coordenador', req.body) });
+});
+
+// ---------------------------------------------------------------------------
+// Configurações da conta (só altera os campos enviados)
+// ---------------------------------------------------------------------------
+
+app.post('/api/conta', auth, (req, res) => {
+  const u = req.user;
+  const body = req.body;
+  const novo = {};
+
+  if (body.nome !== undefined) {
+    novo.nome = text(body.nome);
+    if (!novo.nome) fail(400, 'Informe o nome.');
+  }
+  if (body.telefone !== undefined) novo.telefone = text(body.telefone) || null;
+
+  if (body.foto !== undefined) {
+    novo.foto = String(body.foto);
+    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(novo.foto)) fail(400, 'Foto inválida.');
+    if (novo.foto.length > 500000) fail(413, 'A foto é muito grande.');
+  }
+
+  if (body.senha !== undefined) {
+    if (!verifyPassword(String(body.senhaAtual || ''), u.senha_hash)) fail(400, 'A senha atual está incorreta.');
+    if (String(body.senha).length < 6) fail(400, 'A senha deve ter pelo menos 6 caracteres.');
+    if (body.senha !== body.confirmarSenha) fail(400, 'As senhas não conferem.');
+    novo.senha_hash = hashPassword(String(body.senha));
+  }
+
+  if (body.total_aulas !== undefined) {
+    if (u.tipo !== 'professor') fail(403, 'Apenas professores informam o total de aulas.');
+    novo.total_aulas = lerTotalAulas(body.total_aulas);
+    const { maior } = db.prepare('SELECT MAX(faltas) AS maior FROM frequencias WHERE disciplina = ?').get(u.disciplina);
+    if (novo.total_aulas < maior) fail(400, `Há aluno com ${maior} faltas; o total não pode ser menor.`);
+  }
+
+  const campos = Object.keys(novo); // nomes fixos definidos acima, nunca vindos do cliente
+  if (campos.length) {
+    db.prepare(`UPDATE usuarios SET ${campos.map(c => `${c} = ?`).join(', ')} WHERE id = ?`)
+      .run(...Object.values(novo), u.id);
+  }
+  if (novo.total_aulas) {
+    db.prepare('UPDATE frequencias SET total_aulas = ? WHERE disciplina = ?').run(novo.total_aulas, u.disciplina);
+  }
+  if (novo.senha_hash) {
+    sessionsDb.prepare('DELETE FROM sessoes WHERE usuario_id = ? AND token <> ?').run(u.id, req.token);
+  }
+
+  res.json({ usuario: publicUser(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(u.id)) });
+});
+
+// ---------------------------------------------------------------------------
+// Notificações (cada usuário só enxerga as próprias)
+// ---------------------------------------------------------------------------
+
+app.get('/api/notificacoes', auth, (req, res) => {
+  res.json(db.prepare(`
+    SELECT id, titulo, mensagem, lida, criado_em FROM notificacoes
+    WHERE usuario_id = ? ORDER BY id DESC LIMIT 50
+  `).all(req.user.id));
+});
+
+// "ate" evita marcar como lida uma notificação que o app ainda não recebeu.
+app.post('/api/notificacoes/lidas', auth, (req, res) => {
+  db.prepare('UPDATE notificacoes SET lida = 1 WHERE usuario_id = ? AND id <= ?')
+    .run(req.user.id, Number(req.body.ate) || 0);
+  res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------
@@ -300,6 +394,11 @@ app.post('/api/agendamento', auth, only('aluno'), (req, res) => {
     INSERT INTO agendamentos (disponibilidade_id, aluno_id, assunto, observacao) VALUES (?, ?, ?, ?)
   `).run(disponibilidadeId, req.user.id, assunto, observacao);
 
+  const quando = `${dataBR(slot.data)} às ${slot.hora_inicio}`;
+  notificar(slot.professor_id, 'Aula extra agendada', `${req.user.nome} reservou ${quando}: ${assunto}.`);
+  notificar(req.user.id, 'Aula extra agendada', `Sua aula de ${quando} está confirmada.`);
+  notificarTodos('coordenador', 'Aula extra agendada', `${req.user.nome} reservou ${quando}.`);
+
   res.status(201).json({ id: Number(info.lastInsertRowid) });
 });
 
@@ -310,6 +409,13 @@ app.delete('/api/agendamento/:id', auth, only('aluno'), (req, res) => {
   `).run(Number(req.params.id), req.user.id);
 
   if (!info.changes) fail(404, 'Agendamento não encontrado.');
+
+  const slot = db.prepare(`
+    SELECT d.professor_id, d.data, d.hora_inicio FROM agendamentos a
+    JOIN disponibilidades d ON d.id = a.disponibilidade_id WHERE a.id = ?
+  `).get(Number(req.params.id));
+  notificar(slot.professor_id, 'Aula extra cancelada',
+    `${req.user.nome} cancelou a aula de ${dataBR(slot.data)} às ${slot.hora_inicio}.`);
   res.json({ ok: true });
 });
 
@@ -401,6 +507,8 @@ app.post('/api/abonos', auth, only('aluno'), (req, res) => {
     quantidade, motivo, foto, tipo
   );
 
+  notificarTodos('coordenador', 'Novo pedido de abono', `${req.user.nome} pediu abono em ${disciplina}.`);
+
   res.status(201).json({ id: Number(info.lastInsertRowid) });
 });
 
@@ -455,27 +563,79 @@ app.post('/api/professor/notas', auth, only('professor'), (req, res) => {
     DO UPDATE SET nota = excluded.nota, professor_id = excluded.professor_id, atualizado_em = datetime('now')
   `).run(alunoId, req.user.id, disciplina, etapa, nota);
 
+  notificar(alunoId, 'Nota publicada', `${disciplina}, ${etapa}: ${String(nota).replace('.', ',')}.`);
+
   res.json({ ok: true });
 });
 
-app.post('/api/professor/frequencia', auth, only('professor'), (req, res) => {
-  const alunoId = Number(req.body.aluno_id);
-  const disciplina = req.user.disciplina || text(req.body.disciplina);
-  const total = Number(req.body.total_aulas);
-  const faltas = Number(req.body.faltas);
+// "3º b", "3 B" e "3B" são a mesma turma.
+const nomeTurma = turma => String(turma || '').toUpperCase().replace(/[\sº°ª.-]/g, '') || 'SEM TURMA';
 
-  if (!alunoId || !disciplina) fail(400, 'Informe aluno e disciplina.');
-  if (!Number.isInteger(total) || total <= 0) fail(400, 'Informe o total de aulas.');
-  if (!Number.isInteger(faltas) || faltas < 0) fail(400, 'Informe a quantidade de faltas.');
-  if (faltas > total) fail(400, 'As faltas não podem ser maiores que o total de aulas.');
-  alunoExiste(alunoId);
+app.get('/api/professor/chamada', auth, only('professor'), (req, res) => {
+  const data = text(req.query.data);
+  if (!dataValida(data)) fail(400, 'Escolha a data da chamada.');
 
-  db.prepare(`
-    INSERT INTO frequencias (aluno_id, professor_id, disciplina, total_aulas, faltas) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT (aluno_id, disciplina)
-    DO UPDATE SET total_aulas = excluded.total_aulas, faltas = excluded.faltas,
-                  professor_id = excluded.professor_id, atualizado_em = datetime('now')
-  `).run(alunoId, req.user.id, disciplina, total, faltas);
+  res.json(db.prepare(`
+    SELECT u.id, u.nome, u.turma, COALESCE(c.quantidade, 0) AS quantidade, COALESCE(c.observacao, '') AS observacao
+    FROM usuarios u
+    LEFT JOIN chamadas c ON c.aluno_id = u.id AND c.disciplina = ? AND c.data = ?
+    WHERE u.tipo = 'aluno'
+    ORDER BY u.nome
+  `).all(req.user.disciplina, data).map(a => ({ ...a, turma: nomeTurma(a.turma) })));
+});
+
+// Salvar de novo a mesma data corrige a chamada: só a diferença entra no acumulado.
+app.post('/api/professor/chamada', auth, only('professor'), (req, res) => {
+  const { disciplina, total_aulas: total, id: professorId } = req.user;
+  const data = text(req.body.data);
+  const registros = req.body.registros;
+
+  if (!total) fail(400, 'Informe o total de aulas em Minha conta.');
+  if (!dataValida(data) || data > hojeLocal()) fail(400, 'Escolha uma data válida (não futura).');
+  if (!Array.isArray(registros) || !registros.length) fail(400, 'Nenhum aluno na chamada.');
+
+  db.exec('BEGIN');
+  try {
+    for (const r of registros) {
+      const alunoId = Number(r.aluno_id);
+      const quantidade = Number(r.quantidade);
+      const observacao = text(r.observacao).slice(0, 300) || null;
+      if (!Number.isInteger(quantidade) || quantidade < 0 || quantidade > 10) fail(400, 'Quantidade de faltas inválida.');
+      alunoExiste(alunoId);
+
+      const antes = db.prepare('SELECT quantidade FROM chamadas WHERE aluno_id = ? AND disciplina = ? AND data = ?')
+        .get(alunoId, disciplina, data)?.quantidade || 0;
+      const freq = db.prepare('SELECT faltas FROM frequencias WHERE aluno_id = ? AND disciplina = ?')
+        .get(alunoId, disciplina);
+      const faltas = Math.max(0, (freq?.faltas || 0) + quantidade - antes);
+      if (faltas > total) fail(400, 'As faltas passariam do total de aulas. Ajuste o total em Minha conta.');
+
+      if (quantidade || observacao) {
+        db.prepare(`
+          INSERT INTO chamadas (aluno_id, professor_id, disciplina, data, quantidade, observacao) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT (aluno_id, disciplina, data)
+          DO UPDATE SET quantidade = excluded.quantidade, observacao = excluded.observacao, professor_id = excluded.professor_id
+        `).run(alunoId, professorId, disciplina, data, quantidade, observacao);
+      } else {
+        db.prepare('DELETE FROM chamadas WHERE aluno_id = ? AND disciplina = ? AND data = ?').run(alunoId, disciplina, data);
+      }
+
+      db.prepare(`
+        INSERT INTO frequencias (aluno_id, professor_id, disciplina, total_aulas, faltas) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (aluno_id, disciplina)
+        DO UPDATE SET total_aulas = excluded.total_aulas, faltas = excluded.faltas,
+                      professor_id = excluded.professor_id, atualizado_em = datetime('now')
+      `).run(alunoId, professorId, disciplina, total, faltas);
+
+      if (quantidade !== antes) {
+        notificar(alunoId, 'Frequência atualizada', `${disciplina}, ${dataBR(data)}: ${quantidade} falta(s).`);
+      }
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 
   res.json({ ok: true });
 });
@@ -512,6 +672,10 @@ app.post('/api/professor/disponibilidades', auth, only('professor'), (req, res) 
   const info = db.prepare(`
     INSERT INTO disponibilidades (professor_id, data, hora_inicio, hora_fim, local) VALUES (?, ?, ?, ?, ?)
   `).run(req.user.id, data, inicio, fim, local);
+
+  const aviso = `${req.user.nome} (${req.user.disciplina}): ${dataBR(data)}, ${inicio} às ${fim}, ${local}.`;
+  notificarTodos('aluno', 'Nova aula extra disponível', aviso);
+  notificarTodos('coordenador', 'Nova aula extra criada', aviso);
 
   res.status(201).json({ id: Number(info.lastInsertRowid) });
 });
@@ -614,6 +778,9 @@ app.post('/api/coordenacao/abonos/:id/avaliar', auth, only('coordenador'), (req,
     SET status = ?, resposta = ?, coordenador_id = ?, avaliado_em = datetime('now')
     WHERE id = ?
   `).run(status, resposta, req.user.id, id);
+
+  notificar(abono.aluno_id, `Abono ${status}`,
+    `Seu pedido de abono em ${abono.disciplina} foi ${status}.${resposta ? ` ${resposta}` : ''}`);
 
   res.json({ ok: true });
 });

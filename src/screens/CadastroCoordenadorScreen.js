@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text
 } from 'react-native';
 
 import { api } from '../api';
+import { notify } from '../components/Toast';
 import {
   Button,
   Card,
@@ -38,13 +38,10 @@ export default function CadastroCoordenadorScreen({ onBack }) {
         body: JSON.stringify(form)
       });
 
-      Alert.alert(
-        'Cadastro realizado',
-        'Agora entre usando seu e-mail e sua senha.',
-        [{ text: 'OK', onPress: onBack }]
-      );
+      notify('Conta criada', 'Agora entre usando seu e-mail e sua senha.');
+      onBack();
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Não foi possível criar a conta', error.message);
     }
   }
 

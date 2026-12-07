@@ -2,7 +2,6 @@
 // Usada por professores e pela coordenação.
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   ScrollView,
   Text,
   TextInput,
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 
 import { api } from '../api';
+import { notify } from '../components/Toast';
 import { agruparPorDisciplina, BoletimDisciplina } from '../components/Boletim';
 import { Sheet } from '../components/Pickers';
 import {
@@ -48,7 +48,7 @@ export default function AlunosScreen({ titulo = 'Alunos' }) {
       .then(setAlunos)
       .catch(error => {
         setAlunos([]);
-        Alert.alert('Erro', error.message);
+        notify('Erro', error.message);
       });
   }, []);
 
@@ -69,7 +69,7 @@ export default function AlunosScreen({ titulo = 'Alunos' }) {
     try {
       setResumo(await api(`/alunos/${id}/resumo`));
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Erro', error.message);
     }
   }
 

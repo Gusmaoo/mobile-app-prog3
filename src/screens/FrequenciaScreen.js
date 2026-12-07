@@ -12,6 +12,7 @@ import {
   PageTitle
 } from '../components/UI';
 import { COLORS } from '../styles/theme';
+import { formatDateBR } from '../utils/format';
 
 export default function FrequenciaScreen() {
   const [faltas, setFaltas] = useState(null);
@@ -63,6 +64,12 @@ export default function FrequenciaScreen() {
                 {item.abonadas} falta(s) abonada(s) pela coordenação
               </Text>
             ) : null}
+
+            {item.historico.map(h => (
+              <Text key={h.data} style={styles.info}>
+                {formatDateBR(h.data)}: {h.quantidade} falta(s){h.observacao ? ` · ${h.observacao}` : ''}
+              </Text>
+            ))}
 
             <View style={styles.line}>
               <Text style={styles.percentual}>

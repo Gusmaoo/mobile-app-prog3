@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   Text,
   View
 } from 'react-native';
 
 import { api } from '../api';
+import { notify } from '../components/Toast';
 import {
   DatePickerModal,
   PickerField,
@@ -42,7 +42,7 @@ export default function HorariosScreen() {
       setHorarios(await api('/professor/meus-horarios'));
     } catch (error) {
       setHorarios([]);
-      Alert.alert('Erro', error.message);
+      notify('Erro', error.message);
     }
   }
 
@@ -58,7 +58,7 @@ export default function HorariosScreen() {
 
   async function salvar() {
     if (!data || !inicio || !fim) {
-      Alert.alert('Atenção', 'Escolha a data e os horários de início e término.');
+      notify('Atenção', 'Escolha a data e os horários de início e término.');
       return;
     }
 
@@ -79,10 +79,10 @@ export default function HorariosScreen() {
       setInicio('');
       setFim('');
 
-      Alert.alert('Sucesso', 'Horário disponibilizado.');
+      notify('Sucesso', 'Horário disponibilizado.');
       carregar();
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Erro', error.message);
     } finally {
       setSalvando(false);
     }

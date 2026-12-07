@@ -11,6 +11,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { api } from '../api';
+import { notify } from '../components/Toast';
 import { DatePickerModal, PickerField } from '../components/Pickers';
 import { StatusBadge } from '../components/StatusBadge';
 import {
@@ -83,7 +84,7 @@ export default function AbonoScreen() {
       if (origem === 'camera') {
         const permissao = await ImagePicker.requestCameraPermissionsAsync();
         if (!permissao.granted) {
-          Alert.alert('Permissão negada', 'Permita o acesso à câmera para fotografar o comprovante.');
+          notify('Permissão negada', 'Permita o acesso à câmera para fotografar o comprovante.');
           return;
         }
         resultado = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
@@ -96,7 +97,7 @@ export default function AbonoScreen() {
       setProcessandoFoto(true);
       setFoto(await prepararFoto(resultado.assets[0].uri));
     } catch (error) {
-      Alert.alert('Erro', 'Não foi possível carregar a foto. Tente novamente.');
+      notify('Erro', 'Não foi possível carregar a foto. Tente novamente.');
     } finally {
       setProcessandoFoto(false);
     }
@@ -111,13 +112,13 @@ export default function AbonoScreen() {
 
   async function enviar() {
     if (!disciplina || !dataFalta || !motivo.trim()) {
-      Alert.alert('Atenção', 'Escolha a disciplina, o(s) dia(s) da falta e descreva o motivo.');
+      notify('Atenção', 'Escolha a disciplina, o(s) dia(s) da falta e descreva o motivo.');
       return;
     }
 
     const qtd = Number(quantidade);
     if (!Number.isInteger(qtd) || qtd < 1) {
-      Alert.alert('Atenção', 'Informe quantas faltas deseja abonar (número inteiro).');
+      notify('Atenção', 'Informe quantas faltas deseja abonar (número inteiro).');
       return;
     }
 
@@ -157,10 +158,10 @@ export default function AbonoScreen() {
       setMotivo('');
       setFoto(null);
 
-      Alert.alert('Solicitação enviada', 'A coordenação vai analisar seu pedido de abono.');
+      notify('Solicitação enviada', 'A coordenação vai analisar seu pedido de abono.');
       carregar();
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Erro', error.message);
     } finally {
       setEnviando(false);
     }

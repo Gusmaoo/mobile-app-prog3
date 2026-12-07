@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Image,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -35,6 +36,11 @@ import CoordenadorDashboardScreen from './src/screens/CoordenadorDashboardScreen
 import AulasCoordenacaoScreen from './src/screens/AulasCoordenacaoScreen';
 import AbonosCoordenacaoScreen from './src/screens/AbonosCoordenacaoScreen';
 
+import ChamadaScreen from './src/screens/ChamadaScreen';
+import ContaScreen from './src/screens/ContaScreen';
+import NotificacoesScreen from './src/screens/NotificacoesScreen';
+import { notify, ToastHost } from './src/components/Toast';
+
 import { COLORS } from './src/styles/theme';
 
 const alunoMenu = [
@@ -49,7 +55,8 @@ const alunoMenu = [
 const professorMenu = [
   ['dashboard', 'Visão geral'],
   ['alunos', 'Alunos'],
-  ['lancamentos', 'Notas e frequência'],
+  ['chamada', 'Chamada'],
+  ['lancamentos', 'Notas'],
   ['horarios', 'Disponibilidades'],
   ['agendamentos', 'Aulas extras']
 ];
@@ -80,6 +87,15 @@ const CADASTROS = {
 };
 
 export default function App() {
+  return (
+    <View style={{ flex: 1 }}>
+      <Telas />
+      <ToastHost />
+    </View>
+  );
+}
+
+function Telas() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
   const [registration, setRegistration] = useState(null);
@@ -134,7 +150,53 @@ export default function App() {
 function Portal({ user, setUser }) {
   const [page, setPage] = useState('dashboard');
 
-  const menu = MENUS[user.tipo] || alunoMenu;
+  const [avisos, setAvisos] = useState([]);
+  const ultimoAviso = useRef(0);
+
+  // shortcut: consulta a cada 15s com o app aberto; para avisar com o app fechado, usar push (expo-notifications).
+  useEffect(() => {
+    let ativo = true;
+
+    async function buscar() {
+      try {
+        const lista = await api('/notificacoes');
+        if (!ativo) return;
+        setAvisos(lista);
+
+        const novas = lista.filter(n => !n.lida && n.id > ultimoAviso.current);
+        if (!novas.length) return;
+        ultimoAviso.current = novas[0].id;
+        notify(
+          novas[0].titulo,
+          novas.length > 1 ? `${novas[0].mensagem} (+${novas.length - 1} em Notificações)` : novas[0].mensagem
+        );
+      } catch {} // sem conexão: tenta de novo no próximo ciclo
+    }
+
+    buscar();
+    const timer = setInterval(buscar, 15000);
+    return () => {
+      ativo = false;
+      clearInterval(timer);
+    };
+  }, [page]);
+
+  const naoLidas = avisos.filter(n => !n.lida).length;
+  const menu = [
+    ...(MENUS[user.tipo] || alunoMenu),
+    ['notificacoes', 'Notificações'],
+    ['conta', 'Minha conta']
+  ];
+
+  // Marca como lidas ao sair da tela, para o destaque continuar visível enquanto se lê.
+  function irPara(destino) {
+    if (page === 'notificacoes' && destino !== page && avisos.length) {
+      const ate = avisos[0].id;
+      setAvisos(lista => lista.map(n => (n.id <= ate ? { ...n, lida: 1 } : n)));
+      api('/notificacoes/lidas', { method: 'POST', body: JSON.stringify({ ate }) }).catch(() => {});
+    }
+    setPage(destino);
+  }
 
   async function logout() {
     try {
@@ -148,6 +210,9 @@ function Portal({ user, setUser }) {
   }
 
   function renderPage() {
+    if (page === 'notificacoes') return <NotificacoesScreen itens={avisos} />;
+    if (page === 'conta') return <ContaScreen user={user} onUpdate={setUser} />;
+
     if (user.tipo === 'aluno') {
       if (page === 'notas') return <NotasScreen />;
       if (page === 'frequencia') return <FrequenciaScreen />;
@@ -168,6 +233,7 @@ function Portal({ user, setUser }) {
     if (page === 'lancamentos') {
       return <LancamentosScreen user={user} />;
     }
+    if (page === 'chamada') return <ChamadaScreen user={user} />;
     if (page === 'horarios') return <HorariosScreen />;
     if (page === 'agendamentos') return <AgendamentosScreen />;
 
@@ -189,11 +255,15 @@ function Portal({ user, setUser }) {
           </Text>
         </View>
 
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {user.nome?.charAt(0)?.toUpperCase()}
-          </Text>
-        </View>
+        <Pressable onPress={() => irPara('conta')} accessibilityLabel="Minha conta" style={styles.avatar}>
+          {user.foto ? (
+            <Image source={{ uri: user.foto }} style={styles.avatar} />
+          ) : (
+            <Text style={styles.avatarText}>
+              {user.nome?.charAt(0)?.toUpperCase()}
+            </Text>
+          )}
+        </Pressable>
       </View>
 
       <ScrollView
@@ -204,7 +274,7 @@ function Portal({ user, setUser }) {
         {menu.map(([key, label]) => (
           <Pressable
             key={key}
-            onPress={() => setPage(key)}
+            onPress={() => irPara(key)}
             style={[
               styles.menuButton,
               page === key && styles.menuButtonActive
@@ -216,7 +286,7 @@ function Portal({ user, setUser }) {
                 page === key && styles.menuTextActive
               ]}
             >
-              {label}
+              {key === 'notificacoes' && naoLidas ? `${label} (${naoLidas})` : label}
             </Text>
           </Pressable>
         ))}

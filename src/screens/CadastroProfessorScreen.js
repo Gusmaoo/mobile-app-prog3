@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
-  Text
+  Text,
+  View
 } from 'react-native';
 
 import { api } from '../api';
+import { notify } from '../components/Toast';
 import {
   Button,
   Card,
@@ -21,6 +22,7 @@ export default function CadastroProfessorScreen({ onBack }) {
     email: '',
     telefone: '',
     disciplina: '',
+    total_aulas: '',
     senha: '',
     confirmarSenha: ''
   });
@@ -39,13 +41,10 @@ export default function CadastroProfessorScreen({ onBack }) {
         body: JSON.stringify(form)
       });
 
-      Alert.alert(
-        'Cadastro realizado',
-        'Agora entre usando seu e-mail e sua senha.',
-        [{ text: 'OK', onPress: onBack }]
-      );
+      notify('Conta criada', 'Agora entre usando seu e-mail e sua senha.');
+      onBack();
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Não foi possível criar a conta', error.message);
     }
   }
 
@@ -86,12 +85,26 @@ export default function CadastroProfessorScreen({ onBack }) {
           keyboardType="phone-pad"
         />
 
-        <Field
-          label="Disciplina"
-          value={form.disciplina}
-          onChangeText={value => update('disciplina', value)}
-          placeholder="Ex.: Matemática"
-        />
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="Disciplina"
+              value={form.disciplina}
+              onChangeText={value => update('disciplina', value)}
+              placeholder="Ex.: Matemática"
+            />
+          </View>
+
+          <View style={{ flex: 1 }}>
+            <Field
+              label="Aulas totais no ano"
+              value={form.total_aulas}
+              onChangeText={value => update('total_aulas', value)}
+              placeholder="Ex.: 80"
+              keyboardType="number-pad"
+            />
+          </View>
+        </View>
 
         <Field
           label="Senha"

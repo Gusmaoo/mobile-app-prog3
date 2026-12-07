@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   Text,
   View
 } from 'react-native';
 
 import { api } from '../api';
+import { notify } from '../components/Toast';
 import {
   Button,
   Card,
@@ -32,7 +32,7 @@ export default function AgendamentoScreen() {
       setSlots(slotsData);
       setAgendamentos(meusData);
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Erro', error.message);
     }
   }
 
@@ -42,7 +42,7 @@ export default function AgendamentoScreen() {
 
   async function agendar() {
     if (!selecionado || !assunto) {
-      Alert.alert(
+      notify(
         'Atenção',
         'Escolha um horário e informe o assunto.'
       );
@@ -63,10 +63,10 @@ export default function AgendamentoScreen() {
       setAssunto('');
       setObservacao('');
 
-      Alert.alert('Sucesso', 'Aula extra agendada.');
+      notify('Sucesso', 'Aula extra agendada.');
       carregar();
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Erro', error.message);
     }
   }
 
@@ -76,10 +76,10 @@ export default function AgendamentoScreen() {
         method: 'DELETE'
       });
 
-      Alert.alert('Sucesso', 'Agendamento cancelado.');
+      notify('Sucesso', 'Agendamento cancelado.');
       carregar();
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Erro', error.message);
     }
   }
 

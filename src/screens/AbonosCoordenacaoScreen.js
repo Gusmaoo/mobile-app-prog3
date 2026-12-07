@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { api } from '../api';
+import { notify } from '../components/Toast';
 import { Sheet } from '../components/Pickers';
 import { StatusBadge } from '../components/StatusBadge';
 import {
@@ -60,7 +61,7 @@ export default function AbonosCoordenacaoScreen() {
       setResposta('');
       setDetalhe(await api(`/coordenacao/abonos/${id}`));
     } catch (error) {
-      Alert.alert('Erro', error.message);
+      notify('Erro', error.message);
     }
   }
 
@@ -79,7 +80,7 @@ export default function AbonosCoordenacaoScreen() {
       });
 
       setDetalhe(null);
-      Alert.alert(
+      notify(
         'Pronto',
         status === 'aprovado'
           ? 'Abono aprovado. A frequência do aluno já foi atualizada.'

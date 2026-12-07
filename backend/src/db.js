@@ -142,6 +142,26 @@ db.exec(`
     criado_em       TEXT NOT NULL DEFAULT (datetime('now')),
     avaliado_em     TEXT
   );
+
+  -- Faltas lançadas na chamada, por dia. O total acumulado continua em frequencias.
+  CREATE TABLE IF NOT EXISTS chamadas (
+    aluno_id      INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    professor_id  INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    disciplina    TEXT NOT NULL,
+    data          TEXT NOT NULL,
+    quantidade    INTEGER NOT NULL CHECK (quantidade >= 0),
+    observacao    TEXT,
+    PRIMARY KEY (aluno_id, disciplina, data)
+  );
+
+  CREATE TABLE IF NOT EXISTS notificacoes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    titulo      TEXT NOT NULL,
+    mensagem    TEXT NOT NULL,
+    lida        INTEGER NOT NULL DEFAULT 0,
+    criado_em   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `);
 
 // Bancos criados antes do abono por período não têm a coluna data_falta_fim.
@@ -243,6 +263,17 @@ function seedCoordenador() {
 
 seed();
 seedCoordenador();
+
+adicionarColunaSeFaltar('usuarios', 'total_aulas', 'INTEGER');
+adicionarColunaSeFaltar('usuarios', 'foto', 'TEXT');
+
+// Professores já cadastrados herdam o total que vinham lançando.
+db.exec(`
+  UPDATE usuarios SET total_aulas = (
+    SELECT NULLIF(MAX(total_aulas), 0) FROM frequencias f WHERE f.disciplina = usuarios.disciplina
+  )
+  WHERE tipo = 'professor' AND total_aulas IS NULL
+`);
 
 const sessionsDb = new DatabaseSync(SESSIONS_FILE);
 

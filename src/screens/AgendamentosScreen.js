@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   Text,
   View
 } from 'react-native';
 
 import { api } from '../api';
+import { notify } from '../components/Toast';
 import {
   Card,
   Loading,
@@ -19,7 +19,7 @@ export default function AgendamentosScreen() {
   useEffect(() => {
     api('/professor/agendamentos')
       .then(setAgendamentos)
-      .catch(error => Alert.alert('Erro', error.message));
+      .catch(error => notify('Erro', error.message));
   }, []);
 
   if (!agendamentos.length) {
