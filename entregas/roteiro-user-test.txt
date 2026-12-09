@@ -1,0 +1,40 @@
+﻿Teste de usuário: Portal Escolar
+
+Quem: 3 a 5 pessoas de fora do grupo. Tempo: 10 a 15 min cada.
+Antes: abra o app 1 minuto antes (o servidor grátis dorme). Senha de todas as contas: 123456.
+
+Diga à pessoa: "Estamos testando o app, não você. Fale em voz alta o que está pensando. Não vamos ajudar, a não ser que você trave." Peça permissão antes de gravar.
+
+Tarefas
+
+1. Entre como professor (professor@escola.com) e faça a chamada de hoje da turma 2º A, marcando falta para Ana.
+2. Entre como aluno (aluno@escola.com), veja sua frequência e peça abono dessa falta, anexando uma foto qualquer.
+3. Entre como coordenação (coordenador@escola.com) e aprove o pedido.
+
+Anotações (uma tabela por pessoa)
+
+Participante: P__ (sem nome)  Perfil (idade, curso): ______  Data: ______
+
+Tarefa 1
+  Conseguiu? (sozinho / com ajuda / não): 
+  Tempo: 
+  Onde travou ou o que falou: 
+  Facilidade (1 a 5): 
+
+Tarefa 2
+  Conseguiu? (sozinho / com ajuda / não): 
+  Tempo: 
+  Onde travou ou o que falou: 
+  Facilidade (1 a 5): 
+
+Tarefa 3
+  Conseguiu? (sozinho / com ajuda / não): 
+  Tempo: 
+  Onde travou ou o que falou: 
+  Facilidade (1 a 5): 
+
+
+No final pergunte:
+- O que foi mais fácil?
+- O que foi mais confuso?
+- O que você mudaria?

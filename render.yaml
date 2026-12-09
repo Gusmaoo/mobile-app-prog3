@@ -1,0 +1,18 @@
+# API de demonstração no Render (plano grátis).
+# O banco fica em /tmp: nasce com os dados de demonstração e volta a eles a cada
+# reinício. O portal.db do Git (com contas reais) não é usado no servidor.
+services:
+  - type: web
+    name: portal-escolar-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm run server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.13.0
+      - key: DB_FILE
+        value: /tmp/portal.db
+      - key: SESSIONS_FILE
+        value: /tmp/sessoes.db

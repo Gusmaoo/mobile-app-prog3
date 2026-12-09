@@ -1,0 +1,110 @@
+﻿Avaliação heurística: Portal Escolar (app mobile)
+
+Método: inspeção das telas pelo código-fonte, com as 10 heurísticas de Nielsen. Foi feita com apoio de IA (Claude). Não houve participantes: este documento não é um teste de usuário e não mede tempo, taxa de sucesso ou satisfação. O app não foi observado rodando em um aparelho.
+
+Fluxo avaliado: o professor faz a chamada, o aluno consulta a frequência e pede abono, a coordenação aprova.
+
+Severidade: 1 cosmético, 2 pequeno, 3 importante, 4 impede o uso.
+
+Pontos fortes
+
+- O app avisa o resultado das ações (chamada salva, pedido enviado, abono aprovado) e mostra o andamento ("Salvando...", "Enviando...").
+- Ao pedir abono sem foto, o app pergunta se o aluno quer mesmo enviar.
+- Recusar um pedido exige explicar o motivo ao aluno.
+- A tela de análise reúne comprovante, motivo, frequência e chamadas do período.
+- O app sugere a quantidade de faltas a partir do período escolhido.
+- Os botões de adicionar e remover falta são grandes e têm rótulo para leitor de tela.
+
+Problemas encontrados
+
+Item 1
+  Tela: Todas
+  Problema: A mensagem de falha de conexão mostra o endereço da API e manda rodar npm run server, algo que o usuário final não entende nem consegue fazer.
+  Heurística: 9. Ajudar a reconhecer e corrigir erros
+  Sev.: 3
+  Recomendação: "Sem conexão com o servidor. Verifique a internet e tente de novo."
+
+Item 2
+  Tela: Menu
+  Problema: O menu rola para o lado sem indicação. Notificações, Minha conta e Sair ficam escondidos.
+  Heurística: 6. Reconhecer em vez de lembrar
+  Sev.: 3
+  Recomendação: Barra inferior com os itens principais e um item "Mais".
+
+Item 3
+  Tela: Chamada
+  Problema: Sair da tela ou trocar a data descarta o que não foi salvo, sem aviso.
+  Heurística: 5. Prevenção de erros
+  Sev.: 3
+  Recomendação: Perguntar antes de descartar.
+
+Item 4
+  Tela: Painel do professor
+  Problema: Se a consulta falhar, a tela fica em "Carregando..." sem fim.
+  Heurística: 1. Visibilidade do estado
+  Sev.: 3
+  Recomendação: Mostrar o erro e um botão "Tentar de novo".
+
+Item 5
+  Tela: Abono (aluno)
+  Problema: O aluno precisa lembrar as datas em que faltou.
+  Heurística: 6. Reconhecer em vez de lembrar
+  Sev.: 2
+  Recomendação: Listar as faltas registradas para ele escolher.
+
+Item 6
+  Tela: Frequência (aluno)
+  Problema: Não há atalho da falta para o pedido de abono.
+  Heurística: 7. Eficiência de uso
+  Sev.: 2
+  Recomendação: Botão "Pedir abono" em cada disciplina com falta.
+
+Item 7
+  Tela: Análise (coordenação)
+  Problema: As chamadas do período aparecem duas vezes ("Chamadas no período" e "Chamadas nos dias pedidos").
+  Heurística: 8. Design minimalista
+  Sev.: 2
+  Recomendação: Manter apenas uma.
+
+Item 8
+  Tela: Análise (coordenação)
+  Problema: "Aprovar abono" age com um toque, e a tela não oferece desfazer.
+  Heurística: 3. Controle e liberdade
+  Sev.: 2
+  Recomendação: Pedir confirmação.
+
+Item 9
+  Tela: Login e envio
+  Problema: Enquanto carrega, o botão não muda de aparência, e o de login aceita toques repetidos.
+  Heurística: 1. Visibilidade do estado
+  Sev.: 2
+  Recomendação: Desabilitar e esmaecer o botão.
+
+Item 10
+  Tela: Chamada
+  Problema: Nenhuma turma vem selecionada, mesmo havendo poucas.
+  Heurística: 7. Eficiência de uso
+  Sev.: 1
+  Recomendação: Selecionar a primeira ou a última usada.
+
+Item 11
+  Tela: Lista de pedidos
+  Problema: "Analisar pedido" é um texto pequeno, difícil de tocar.
+  Heurística: 7. Eficiência de uso
+  Sev.: 1
+  Recomendação: Tornar o cartão inteiro tocável.
+
+Item 12
+  Tela: Login
+  Problema: Não há como mostrar a senha digitada.
+  Heurística: 5. Prevenção de erros
+  Sev.: 1
+  Recomendação: Opção "Mostrar senha".
+
+
+Prioridade
+
+1. Itens 1 e 4: mensagens e estados de falha.
+2. Itens 2 e 3: navegação e perda de dados na chamada.
+3. Itens 5 a 8: encurtar o fluxo de abono.
+

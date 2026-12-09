@@ -1,0 +1,58 @@
+﻿PITCH: BREATHING, PORTAL ESCOLAR (5 minutos)
+As linhas entre colchetes são indicações. Não leia em voz alta.
+
+
+PARTE 1: PROBLEMA E SOLUÇÃO (0:00 a 1:00)
+
+[Slides 1 e 2]
+
+Bom dia. Nós somos Arthur Gusmão e Jefferson Ricardo, e este é o Breathing.
+
+Pense em um aluno que está com dificuldade em uma matéria, ou que faltou porque estava doente. Para resolver, ele manda um e-mail, espera, procura o professor no corredor, leva o atestado em papel até a coordenação. A resposta demora e o histórico se perde.
+
+Isso não é só impressão. Em uma pesquisa no IFMT sobre o Q-Acadêmico, metade dos alunos entrevistados não conhecia as ferramentas de mensagem e de material de aula, e o e-mail era o meio mais usado.
+
+Nossa solução é o Portal Escolar: um site e um aplicativo que colocam aluno, professor e coordenação no mesmo lugar.
+
+
+PARTE 2: PRINCIPAIS FUNÇÕES (1:00 a 5:00)
+
+[Slide 3]
+
+Cada pessoa entra com o seu perfil e vê só o que precisa: aluno, professor ou coordenação. Vou mostrar o caminho mais importante, que passa pelos três.
+
+[1:20. Slide 4. Aponte a tela da chamada]
+
+Chamada. O professor escolhe a data e a turma, marca as faltas de cada aluno e salva. Ele pode anotar uma observação para um aluno ou para a aula inteira, como "dia de prova". As chamadas feitas ficam no histórico. Assim, o que antes ficava em um diário de papel passa a estar disponível na hora, para o professor, para a coordenação e para o próprio aluno. Se o professor precisar conferir uma aula antiga, é só abrir o histórico.
+
+[1:55. Slide 4, tela da frequência]
+
+Frequência. O aluno vê, por disciplina, quantas faltas tem, em que datas e qual é o percentual de presença. Abaixo de 75%, aparece um alerta de atenção. Ele não precisa esperar o fim do semestre para descobrir o problema. Isso dá tempo de agir: procurar o professor, justificar uma ausência ou se organizar para não faltar de novo.
+
+[2:30. Slide 5, tela do aluno]
+
+Pedido de abono. Se a falta tem justificativa, o aluno escolhe a disciplina e o dia ou período, escreve o motivo e fotografa o atestado pelo próprio celular. O aplicativo já sugere a quantidade de faltas. Se ele tentar enviar sem comprovante, o aplicativo pergunta antes, para evitar um pedido incompleto. Depois do envio, o pedido aparece na lista com a situação: pendente, aprovado ou recusado.
+
+[3:05. Slide 5, tela da coordenação]
+
+Análise da coordenação. A coordenação recebe o pedido com tudo junto: o comprovante, o motivo, a frequência atual e as chamadas daqueles dias. Ela aprova ou recusa, e para recusar precisa explicar o motivo. Quando aprova, a falta deixa de contar na presença na mesma hora, e o aluno recebe uma notificação avisando que o abono foi aprovado e que a frequência foi atualizada. Esse é o ponto central do projeto: a mesma informação passa pelo professor, pelo aluno e pela coordenação sem ninguém precisar redigitar ou carregar papel.
+
+[3:40. Slide 6]
+
+Além disso, temos o atendimento. O professor publica os horários disponíveis, o aluno escolhe um e agenda a aula extra, e pode cancelar se precisar. O professor vê quem agendou e consegue se preparar. O horário deixa de ser combinado por mensagem solta e passa a ficar registrado para os dois lados. A coordenação também enxerga as aulas de todos os professores.
+
+O aluno também consulta as notas por bimestre e recebe um plano de estudos que começa pelas matérias com as menores médias. Todos têm notificações e podem atualizar a própria conta. E, pelo site, o mesmo portal pode ser usado no computador.
+
+[Slide 7]
+
+No dia a dia do professor, o aplicativo também lança as notas, com busca do aluno pelo nome, e cria os horários de atendimento usando calendário e relógio. Já a coordenação consulta notas e presenças de todos os alunos. E, na conta, cada um troca a foto, atualiza os dados e muda a senha.
+
+[4:20. Slides 8 e 9]
+
+Tudo isso está no aplicativo, feito em React Native, ligado a uma API em Node.js publicada na internet, ou seja, o celular não precisa estar na mesma rede do computador. O fluxo principal, da chamada até o abono aprovado, funciona de ponta a ponta.
+
+Como próximos passos, queremos incluir o perfil da pedagogia, o envio de materiais de estudo e a confirmação do atendimento.
+
+[4:45. Slide 10]
+
+O Breathing troca o e-mail sem resposta e o atestado de papel por um caminho simples, que todos conseguem acompanhar. Obrigado. Ficamos abertos a perguntas.

@@ -1,4 +1,13 @@
 {
+  "name": "Portal Escolar",
+  "slug": "portal-escolar",
+  "version": "1.0.0",
+  "android": {
+    "package": "com.gusmaoo.portalescolar",
+    "permissions": [
+      "android.permission.RECORD_AUDIO"
+    ]
+  },
   "plugins": [
     "expo-status-bar",
     [
@@ -8,5 +17,11 @@
         "cameraPermission": "O Portal Escolar precisa da câmera para você fotografar o atestado ou comprovante no pedido de abono de falta."
       }
     ]
-  ]
+  ],
+  "extra": {
+    "eas": {
+      "projectId": "b61b02c9-c43a-4212-a1eb-a2249f6b3c48"
+    }
+  },
+  "owner": "gusmao"
 }

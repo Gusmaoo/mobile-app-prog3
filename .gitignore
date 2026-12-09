@@ -10,3 +10,6 @@ backend/data/*.db-shm
 backend/data/*.db-journal
 
 .omc/
+
+# APK: grande demais para o Git; fica no EAS e na entrega
+*.apk
